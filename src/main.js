@@ -22,6 +22,8 @@ import { Jobs } from './game/jobs.js';
 import { Store } from './game/state.js';
 import { HUD, fmt } from './ui/hud.js';
 import { Screens } from './ui/screens.js';
+import { TouchUI } from './ui/touch.js';
+import { IS_TOUCH, IS_MOBILE } from './game/device.js';
 import { Portraits } from './ui/portrait.js';
 import { CharacterRig } from './models/characters.js';
 import { ITEMS, itemGeometry } from './game/items.js';
@@ -31,7 +33,7 @@ import { toyMaterial } from './sculpt/toymat.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const TIPS = [
-  'Tip: Crouch (C) to stay out of sight. Guards see further when you carry loot.',
+  'Tip: Sneak to stay out of sight. Guards see further when you carry loot.',
   "Tip: Fragile stuff breaks when it bumps. Drive gently. It only counts if it gets there!",
   'Tip: Too heavy? Your crew grabs the other end automatically.',
   'Tip: Tina picks locks 3× faster. Gus carries the big stuff.',
@@ -55,6 +57,18 @@ class Game {
   get state() { return this.store.s; }
 
   async boot() {
+    if (IS_TOUCH) document.body.classList.add('touch');
+    // no page scrolling, pinch zoom or double-tap zoom while playing
+    // block page pan/zoom, but let menu lists scroll
+    const scrolls = (el) => {
+      for (; el && el !== document.body; el = el.parentElement) {
+        if (el.classList?.contains('tc')) return false;
+        if (el.scrollHeight > el.clientHeight + 1) { const o = getComputedStyle(el).overflowY; if (o === 'auto' || o === 'scroll') return true; }
+      }
+      return false;
+    };
+    document.addEventListener('touchmove', (e) => { if (e.target?.tagName !== 'INPUT' && !scrolls(e.target)) e.preventDefault(); }, { passive: false });
+    for (const ev of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     this.setLoad(0.03, TIPS[Math.floor(Math.random() * TIPS.length)]);
     await Promise.race([CG.init(), wait(5000)]);
     CG.loadingStart();
@@ -92,6 +106,9 @@ class Game {
     this.portraits = new Portraits();
     this.hud = new HUD(this);
     this.screens = new Screens(this);
+    this.touch = new TouchUI(this);
+    if (IS_TOUCH) this.touch.enable();
+    else window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !this.input.touch) this.touch.enable(); });
     this.crew = new Crew(this);
     this.player = new Player(this);
     this.security = new Security(this);
@@ -108,8 +125,7 @@ class Game {
     window.addEventListener('resize', () => this.render.resize());
     // resume audio on the first gesture (autoplay policy)
     const unlockAudio = () => { this.audio.init(); this.applySettings(); };
-    window.addEventListener('pointerdown', unlockAudio);
-    window.addEventListener('keydown', unlockAudio);
+    for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) window.addEventListener(ev, unlockAudio);
     window.addEventListener('keydown', (e) => { if (e.code === 'KeyP' && (this.mode === 'foot' || this.mode === 'drive') && !this.screens.isOpen) this.screens.pause(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.audio.suspend(); else if (!this.adPlaying) this.audio.resume(); });
     await essP;
@@ -139,7 +155,7 @@ class Game {
   }
   autoQuality() {
     const mem = navigator.deviceMemory ?? 8, cores = navigator.hardwareConcurrency ?? 4;
-    if (CG.deviceType() !== 'desktop') return 'low';
+    if (IS_MOBILE || CG.deviceType() !== 'desktop') return 'mobile';
     if (mem <= 4 || cores <= 4) return 'medium';
     return 'high';
   }
@@ -357,7 +373,7 @@ class Game {
     if (inp.hit('KeyE') || inp.hit('KeyF')) { this.exitTruck(); return; }
     if (inp.hit('KeyH')) { this.audio.horn(this.store.s.upgrades.horn > 0); this.noise(t.pos(), 22, 'loud'); }
     if (inp.hit('KeyR')) { if (t.flipT > 0.3 || Math.abs(t.speed) < 2) { t.flipUpright(); this.audio.whoosh(); } }
-    if (t.flipT > 2.5) this.hud.toast('Truck flipped! Press R to flip it back.', 'warn', 1.5), (t.flipT = 0.4);
+    if (t.flipT > 2.5) this.hud.toast(this.input.touch ? 'Truck flipped! Tap FLIP to flip it back.' : 'Truck flipped! Press R to flip it back.', 'warn', 1.5), (t.flipT = 0.4);
     if (inp.hit('Tab')) this.hud.toast("Can't switch while driving. Pull over first!", 'info');
     t.camera(dt, this.render.camera);
     const z = inp.moveZ();
@@ -459,7 +475,8 @@ class Game {
     if (this.mode !== 'menu' && this.mode !== 'cutscene') this.prevMode = this.mode;
     this.mode = mode;
     this.input.unlock();
-    this.input.keys.clear();
+    this.touch?.cancelAll();
+    this.input.keys.clear(); this.input.vkeys.clear();
     CG.gameplayStop();
     this.hud.prompt(null); this.hud.ring(-1);
     this.audio.engine(false);
@@ -476,6 +493,19 @@ class Game {
     if ((this.mode === 'foot' || this.mode === 'drive') && !this.screens.isOpen) {
       setTimeout(() => { if (!this.input.locked && !this.screens.isOpen && (this.mode === 'foot' || this.mode === 'drive')) this.screens.pause(); }, 120);
     }
+  }
+  // auto quality: render fewer pixels when frames are slow (phones), more when there is headroom
+  adaptResolution(raw) {
+    if (this.settings.quality !== 'auto' || !(this.mode === 'foot' || this.mode === 'drive') || raw > 0.5) { this.dyn = null; return; }
+    const d = (this.dyn ??= { t: 0, n: 0 });
+    d.t += raw; d.n++;
+    if (d.t < 2) return;
+    const fps = d.n / d.t, r = this.render, cur = r.dynScale ?? 1;
+    this.dyn = null;
+    let next = cur;
+    if (fps < 27) next = Math.max(0.5, cur - 0.12);
+    else if (fps > 52 && cur < 1) next = Math.min(1, cur + 0.08);
+    if (next !== cur) { r.dynScale = next; r.resize(); }
   }
   adStart() { this.adPlaying = true; this.audio.setMuted(true); this.audio.suspend(); this.pausedForAd = true; }
   adEnd() { this.adPlaying = false; this.pausedForAd = false; this.audio.resume(); this.applySettings(); this.last = performance.now(); }
@@ -512,6 +542,7 @@ class Game {
       this.phys.step(1 / 60, this.fixedFn);
       if (this.mode === 'foot') this.player.update(1 / 60, 1);
       else if (this.mode === 'drive') this.driveUpdate(1 / 60);
+      this.placeRiders(1 / 60);
       this.crew.render(1, 1 / 60);
       if (this.security.site) this.security.render(1, 1 / 60);
       this.jobs.update(1 / 60);
@@ -520,8 +551,10 @@ class Game {
   }
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
-    let dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    const raw = Math.max(0, (now - this.last) / 1000);
+    let dt = Math.min(0.05, raw);
     this.last = now;
+    this.adaptResolution(raw);
     if (this.pausedForAd) { this.input.endFrame(); return; }
     const playing = this.mode === 'foot' || this.mode === 'drive';
     if (playing) this.input.edgeTurn(dt);
@@ -556,6 +589,7 @@ class Game {
     this.fx.update(dt);
     if (playing) this.jobs.update(dt);
     if (this.store.s.debtPaid !== this.lastDebtDrawn) { this.lastDebtDrawn = this.store.s.debtPaid; this.drawDebtSign(); }
+    this.touch.update();
     this.hud.update(dt);
     // music intensity
     const sec = this.security;

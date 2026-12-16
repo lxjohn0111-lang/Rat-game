@@ -15,11 +15,11 @@ function pack(geo) {
   return { attrs, index: geo.index.array };
 }
 
-export function buildRaw(kind, id) {
+export function buildRaw(kind, id, lod = 1) {
   if (kind === 'char') {
     const def = lookDef(id);
     const { sculpt, meta } = sculptHuman(def);
-    const geo = sculpt.build({ cell: def.cell ?? 0.0095, skinSharp: 0.016 });
+    const geo = sculpt.build({ cell: (def.cell ?? 0.0095) * lod, skinSharp: 0.016 });
     geo.scale(CHAR_SCALE, CHAR_SCALE, CHAR_SCALE);
     const bones = sculpt.bones.map((b) => ({ name: b.name, parent: b.parent, pos: b.pos.map((v) => v * CHAR_SCALE) }));
     const m = { ...meta };
@@ -30,7 +30,7 @@ export function buildRaw(kind, id) {
   }
   if (kind === 'prop') {
     const S = PROP_SCULPTS[id]();
-    const geo = S.build({ cell: S.cell ?? 0.008, skin: false });
+    const geo = S.build({ cell: (S.cell ?? 0.008) * lod, skin: false });
     return simplifyRaw(pack(geo), S.ratio ?? 0.14, S.err ?? 0.003);
   }
   throw new Error('unknown kind ' + kind);

@@ -11,6 +11,7 @@ export const QUALITY = {
   high: { pr: 1.5, shadow: 2048, bloom: true, msaa: 4, lights: 10 },
   medium: { pr: 1.0, shadow: 1536, bloom: true, msaa: 2, lights: 8 },
   low: { pr: 0.8, shadow: 1024, bloom: false, msaa: 0, lights: 6 },
+  mobile: { pr: 1.25, shadow: 1024, bloom: false, msaa: 0, lights: 4 },
 };
 
 const GradeShader = {

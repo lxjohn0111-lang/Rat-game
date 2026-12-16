@@ -32,11 +32,11 @@ export class SculptPool {
     }
     this.ok = ok && this.workers.length > 0;
   }
-  build(kind, id) {
+  build(kind, id, lod = 1) {
     return new Promise((resolve, reject) => {
       const jid = ++this.jid;
       this.pending.set(jid, { resolve, reject });
-      this.queue.push({ jid, kind, id });
+      this.queue.push({ jid, kind, id, lod });
       this._pump();
     });
   }

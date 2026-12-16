@@ -11,7 +11,7 @@ export function kcc(world) {
   if (KCC) return KCC;
   KCC = world.createCharacterController(0.02);
   KCC.setUp({ x: 0, y: 1, z: 0 });
-  KCC.enableAutostep(0.36, 0.15, false);
+  KCC.enableAutostep(0.36, 0.05, false);
   KCC.enableSnapToGround(0.35);
   KCC.setMaxSlopeClimbAngle((55 * Math.PI) / 180);
   KCC.setMinSlopeSlideAngle((65 * Math.PI) / 180);
@@ -70,7 +70,7 @@ export class Actor {
     this.vel.x += _d.x; this.vel.z += _d.z;
     this.vel.x += this.extForce.x * dt; this.vel.z += this.extForce.z * dt;
     this.extForce.multiplyScalar(Math.exp(-dt * 8));
-    if (this.grounded && this.vel.y <= 0) this.vel.y = -2;
+    if (this.grounded && this.vel.y <= 0) this.vel.y = -0.3; // a light push keeps contact; snap-to-ground does the rest
     else this.vel.y -= 18 * dt;
     if (o.jump && this.grounded) { this.vel.y = o.jumpV ?? 6.2; this.grounded = false; }
     if (o.fly) this.vel.y = o.fly;
@@ -85,11 +85,15 @@ export class Actor {
     const wasG = this.grounded;
     this.grounded = k.computedGrounded();
     if (this.grounded && !wasG && this.vel.y < -7) this.landed = -this.vel.y;
-    // lose velocity into walls
-    if (dt > 0) {
+    // lose velocity into walls only: curb and step edges must not stall the walk, or the step-up never gets going
+    let wall = false;
+    for (let i = 0, n = k.numComputedCollisions(); i < n && !wall; i++) { const c = k.computedCollision(i); if (c && Math.abs(c.normal1.y) < 0.35) wall = true; }
+    if (dt > 0 && wall) {
       const ax = m.x / dt, az = m.z / dt;
       if (Math.abs(ax) < Math.abs(this.vel.x) - 0.05) this.vel.x = ax;
       if (Math.abs(az) < Math.abs(this.vel.z) - 0.05) this.vel.z = az;
+    }
+    if (dt > 0) {
       if (m.y > _w.y + 1e-3 && this.vel.y > 0 && !this.grounded) { /* rising */ }
       if (!this.grounded && Math.abs(m.y - _w.y) > 1e-3 && this.vel.y > 0) this.vel.y = 0; // head bump
     }

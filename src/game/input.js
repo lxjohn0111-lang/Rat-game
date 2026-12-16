@@ -13,6 +13,10 @@ export class Input {
     this.enabled = true;
     this.sens = 1;
     this.anyKeyCb = null;
+    // touch: analog stick (x right, y forward) and virtual keys pressed by on-screen buttons
+    this.touch = false;
+    this.joy = { x: 0, y: 0, on: false };
+    this.vkeys = new Map();
     const block = new Set(['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace']);
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
@@ -51,7 +55,27 @@ export class Input {
     });
     this.wantLock = true;
   }
+  // on-screen buttons press keys and mouse buttons like the real ones (several buttons may hold the same key)
+  press(code) {
+    if (code === 'LMB' || code === 'RMB') { const b = code === 'LMB' ? 0 : 2; if (!this.mb[b]) this.mhit[b] = true; this.mb[b] = true; return; }
+    const n = this.vkeys.get(code) ?? 0;
+    this.vkeys.set(code, n + 1);
+    if (!this.keys.has(code)) this.hits.add(code);
+    this.keys.add(code);
+  }
+  release(code) {
+    if (code === 'LMB' || code === 'RMB') { const b = code === 'LMB' ? 0 : 2; if (this.mb[b]) this.mup[b] = true; this.mb[b] = false; return; }
+    const n = (this.vkeys.get(code) ?? 1) - 1;
+    if (n > 0) { this.vkeys.set(code, n); return; }
+    this.vkeys.delete(code);
+    if (this.keys.delete(code)) this.ups.add(code);
+  }
+  tap(code) { this.press(code); setTimeout(() => this.release(code), 90); }
   lock() {
+    if (this.touch) { // no pointer lock on touch screens: look with the right thumb
+      if (!this.locked) { this.pseudo = true; this.locked = true; this.onLockChange && this.onLockChange(true); }
+      return;
+    }
     const c = this.canvas, fail = () => this.lockFailed();
     const plain = () => { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(fail); } catch (e) { fail(); } };
     try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(plain); } catch (e) { plain(); }
@@ -81,8 +105,8 @@ export class Input {
   mhitB(b) { return this.enabled && this.mhit[b]; }
   mupB(b) { return this.enabled && this.mup[b]; }
   axis(neg, pos) { return (this.down(pos) ? 1 : 0) - (this.down(neg) ? 1 : 0); }
-  moveX() { return this.axis('KeyA', 'KeyD') || this.axis('ArrowLeft', 'ArrowRight'); }
-  moveZ() { return this.axis('KeyS', 'KeyW') || this.axis('ArrowDown', 'ArrowUp'); }
+  moveX() { return this.axis('KeyA', 'KeyD') || this.axis('ArrowLeft', 'ArrowRight') || (this.enabled && this.joy.on ? this.joy.x : 0); }
+  moveZ() { return this.axis('KeyS', 'KeyW') || this.axis('ArrowDown', 'ArrowUp') || (this.enabled && this.joy.on ? this.joy.y : 0); }
   endFrame() {
     this.hits.clear(); this.ups.clear();
     this.mhit = [false, false, false]; this.mup = [false, false, false];

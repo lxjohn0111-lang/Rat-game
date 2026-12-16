@@ -3,10 +3,10 @@ import { buildRaw } from './registry.js';
 import { simplifierReady } from './simplify.js';
 const ready = simplifierReady;
 self.onmessage = async (e) => {
-  const { jid, kind, id } = e.data;
+  const { jid, kind, id, lod } = e.data;
   await ready;
   try {
-    const out = buildRaw(kind, id);
+    const out = buildRaw(kind, id, lod ?? 1);
     const transfer = [];
     for (const k in out.attrs) transfer.push(out.attrs[k].array.buffer);
     transfer.push(out.index.buffer);

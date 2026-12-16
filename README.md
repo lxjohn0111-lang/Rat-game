@@ -36,6 +36,29 @@ The build is about 3 MB (about 1 MB gzipped).
 | H | Horn (truck) |
 | P | Pause and settings |
 
+If the browser refuses pointer lock (some embeds do), the game falls back to free mouse look: move the
+cursor to the left or right edge of the screen to turn.
+
+### Phones and tablets
+
+Touch devices get on-screen controls automatically (landscape; portrait shows a "turn your phone" hint).
+
+| Touch | Action |
+| --- | --- |
+| Left thumb | Floating joystick; push it all the way out to run |
+| Drag on the right | Look |
+| PUNCH / GRAB / DROP | Grab, drop or punch (label follows what you aim at) |
+| USE (hold) | Doors, truck, phone; hold to pick a lock |
+| THROW / TURN | Throw or rotate the held item |
+| JUMP / SNEAK | Jump / toggle sneaking |
+| Ability circle | Crew member's ability |
+| Crew faces | Tap a face to switch to them, tap your own face for follow / wait |
+| GAS / BRAKE / EXIT / HORN / FLIP | Truck controls |
+| VIEW / II | Camera view / pause |
+
+On mobile the game also lowers render resolution, shadow size and model detail, skips bloom and MSAA, and
+scales the resolution down further on its own when the frame rate drops.
+
 ## The loop
 
 1. **The phone rings** at the hideout. Answer it and Don Pudding gives you a vague order

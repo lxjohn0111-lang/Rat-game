@@ -9,6 +9,10 @@ export { ABIL_ICON, ABIL_NAME };
 const MODE_ICON = { follow: '👣', help: '🤝', wait: '✋', ride: '🚚', busted: '⛓', player: '' };
 const _p = new THREE.Vector3();
 export const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
+// a key hint: the key on desktop, the on-screen button's name on touch screens
+const TOUCH_KEY = { E: 'USE', LMB: 'GRAB', RMB: 'THROW', TAB: 'TAP FACE', Q: 'SKILL', F: 'TAP YOU', SPACE: 'BRAKE', H: 'HORN', R: 'FLIP', Enter: 'TAP' };
+export const isTouch = () => document.body.classList.contains('touch');
+export const K = (k) => `<span class="key m">${isTouch() ? TOUCH_KEY[k] ?? k : k}</span>`;
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
 export class HUD {
@@ -38,6 +42,7 @@ export class HUD {
     this.toasts = root.appendChild(el('div', 'toasts'));
     this.mkLayer = root.appendChild(el('div', ''));
     this.ctp = root.appendChild(el('div', 'ctp hidden', 'CLICK TO PLAY<small>WASD move · Mouse look · LMB grab · E interact</small>'));
+    this.cur = null;
     this.markers = new Map();
     this.seen = new Set();
     this.lastPrompt = '';
@@ -46,10 +51,24 @@ export class HUD {
     this.callEl = null;
     this.wasReady = true;
     this.waypoints = [];
+    this.fit();
+    window.addEventListener('resize', () => this.fit());
+  }
+  // the HUD shrinks on small windows and phones
+  fit() {
+    const k = Math.max(0.6, Math.min(1, Math.min(innerWidth / 1280, innerHeight / 720) * 1.12));
+    document.documentElement.style.setProperty('--hs', k.toFixed(3));
+    this.hs = k;
   }
   setVisible(on) { this.root.classList.toggle('off', !on); }
+  touchChanged() {
+    this.ctp.innerHTML = 'TAP TO PLAY<small>Left thumb: move · Right thumb: look</small>';
+    this.driveKey = null;
+    if (this.game.crew?.members.length) this.crewChanged();
+  }
   // ---------------- prompt ----------------
   prompt(p) {
+    this.cur = p;
     let html = '';
     let xh = '';
     if (p) {
@@ -134,9 +153,15 @@ export class HUD {
       if (url) d.style.backgroundImage = `url(${url})`;
       d.innerHTML = `<span class="nm">${m.name}</span>${m !== g.crew.current && MODE_ICON[m.mode] ? `<span class="st">${MODE_ICON[m.mode]}</span>` : ''}`;
       m._hudEl = d;
+      // touch: tap a face to switch to them, tap your own to make the others follow or wait
+      d.addEventListener('pointerdown', (e) => {
+        if (!g.input.touch || g.mode !== 'foot') return;
+        e.preventDefault(); e.stopPropagation();
+        if (m === g.crew.current) g.crew.toggleFollow(); else if (!g.crew.switchTo(m)) g.audio?.ui('deny');
+      });
       this.crewEl.appendChild(d);
     }
-    if (ms.length > 1) this.crewEl.appendChild(el('div', 'hint', '<span class="key m">TAB</span> switch<br><span class="key m">F</span> follow / wait'));
+    if (ms.length > 1) this.crewEl.appendChild(el('div', 'hint', isTouch() ? 'Tap a face to switch<br>Tap yours: follow / wait' : '<span class="key m">TAB</span> switch<br><span class="key m">F</span> follow / wait'));
     const cur = g.crew.current;
     if (cur) {
       this.abil.querySelector('.ico').textContent = ABIL_ICON[cur.def.ability];
@@ -163,7 +188,8 @@ export class HUD {
   // phone call subtitles; resolves when finished (or skipped with E/Enter)
   call(lines, who = 'DON PUDDING', avatar) {
     this.endCall();
-    const c = (this.callEl = el('div', 'call', `<div class="av"></div><div><div class="who">📞 ${who}</div><div class="txt"></div><div class="skip">[Enter] skip</div></div>`));
+    const c = (this.callEl = el('div', 'call', `<div class="av"></div><div><div class="who">📞 ${who}</div><div class="txt"></div><div class="skip">${isTouch() ? 'SKIP ▸▸' : '[Enter] skip'}</div></div>`));
+    c.querySelector('.skip').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.game.input.tap('Enter'); });
     const url = avatar ?? this.game.portraits?.get('boss', 'face');
     if (url) c.querySelector('.av').style.backgroundImage = `url(${url})`;
     this.root.appendChild(c);
@@ -244,7 +270,7 @@ export class HUD {
       const dk2 = s + '|' + lic;
       if (dk2 !== this.driveKey) {
         this.driveKey = dk2;
-        this.drive.innerHTML = `${lic ? '' : '<div class="lic">NO LICENSE! (wobbly)</div><br>'}<div class="spd">${s}<small>km/h</small></div><span class="key m">E</span> exit &nbsp;<span class="key m">SPACE</span> brake &nbsp;<span class="key m">H</span> horn &nbsp;<span class="key m">R</span> flip`;
+        this.drive.innerHTML = `${lic ? '' : '<div class="lic">NO LICENSE! (wobbly)</div><br>'}<div class="spd">${s}<small>km/h</small></div>${isTouch() ? '' : '<span class="key m">E</span> exit &nbsp;<span class="key m">SPACE</span> brake &nbsp;<span class="key m">H</span> horn &nbsp;<span class="key m">R</span> flip'}`;
       }
     } else this.drive.classList.add('hidden');
     this.xh.style.display = foot ? '' : 'none';

@@ -2,7 +2,7 @@
 // pause/settings, busted, ending.
 import * as THREE from 'three';
 import { CREW, CREW_ORDER, MILESTONES, TRUCKS, TRUCK_COLORS, UPGRADES, OUTFITS, DEBT_TOTAL } from '../game/data.js';
-import { fmt, ABIL_ICON, ABIL_NAME } from './hud.js';
+import { fmt, ABIL_ICON, ABIL_NAME, isTouch } from './hud.js';
 import { CG } from '../sdk/crazy.js';
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -15,6 +15,8 @@ export class Screens {
     this.game = game;
     this.root = document.getElementById('scr');
     this.cur = null;
+    this.fit();
+    window.addEventListener('resize', () => this.fit());
     this.keyHandlers = [];
     window.addEventListener('keydown', (e) => {
       if (!this.cur) return;
@@ -23,6 +25,16 @@ export class Screens {
     });
   }
   get isOpen() { return !!this.cur; }
+  // menus are laid out for at least 980x580 and scaled down as a whole on smaller screens
+  fit() {
+    const W = innerWidth, H = innerHeight, k = Math.min(1, W / 980, H / 580);
+    const r = this.root.style;
+    if (k < 1) { r.width = W / k + 'px'; r.height = H / k + 'px'; r.right = 'auto'; r.bottom = 'auto'; r.transform = `scale(${k})`; }
+    else { r.width = r.height = r.right = r.bottom = r.transform = ''; }
+    r.setProperty('--vw', (W / k) / 100 + 'px');
+    r.setProperty('--vh', (H / k) / 100 + 'px');
+    this.root.classList.toggle('short', H / k < 680);
+  }
   open(html, cls = '', o = {}) {
     this.close(true);
     const g = this.game;
@@ -58,7 +70,7 @@ export class Screens {
     await g.ensureBoss();
     g.hud.endCall();
     const s = this.open(`<div class="cut"><div class="lb t"></div><div class="lb b"></div>
-      <div class="sub"><div class="who">DON PUDDING</div><div class="txt"></div><div class="cont">[Enter] / click to skip</div></div></div>`, '', { dim: false, mode: 'cutscene' });
+      <div class="sub"><div class="who">DON PUDDING</div><div class="txt"></div><div class="cont">${isTouch() ? 'Tap to skip' : '[Enter] / click to skip'}</div></div></div>`, '', { dim: false, mode: 'cutscene' });
     g.hud.setVisible(false);
     const cut = s.querySelector('.cut');
     requestAnimationFrame(() => cut.classList.add('on'));
@@ -391,13 +403,18 @@ export class Screens {
   pause() {
     const g = this.game, st = g.store.s, set = st.settings;
     const s = this.open(`<div class="panel pause"><div class="ptitle">PAUSED</div>
-      <div class="row"><span>Mouse sensitivity</span><input type="range" min="0.2" max="2.5" step="0.05" data-k="sens"><span class="v"></span></div>
+      <div class="row"><span>${isTouch() ? 'Look' : 'Mouse'} sensitivity</span><input type="range" min="0.2" max="2.5" step="0.05" data-k="sens"><span class="v"></span></div>
       <div class="row"><span>Sound volume</span><input type="range" min="0" max="1" step="0.05" data-k="vol"><span class="v"></span></div>
       <div class="row"><span>Music volume</span><input type="range" min="0" max="1" step="0.05" data-k="music"><span class="v"></span></div>
       <div class="row"><span>Field of view</span><input type="range" min="60" max="95" step="1" data-k="fov"><span class="v"></span></div>
       <div class="row"><span>Graphics</span><div class="seg2 q">${['auto', 'high', 'medium', 'low'].map((q) => `<span class="btn ${set.quality === q ? 'on' : ''}" data-q="${q}">${q.toUpperCase()}</span>`).join('')}</div><span></span></div>
-      <div class="row"><span>Invert mouse Y</span><div class="seg2 inv"><span class="btn ${set.invert ? 'on' : ''}" data-i="1">ON</span><span class="btn ${set.invert ? '' : 'on'}" data-i="0">OFF</span></div><span></span></div>
-      <div class="ctrls">
+      <div class="row${isTouch() ? ' hide' : ''}"><span>Invert mouse Y</span><div class="seg2 inv"><span class="btn ${set.invert ? 'on' : ''}" data-i="1">ON</span><span class="btn ${set.invert ? '' : 'on'}" data-i="0">OFF</span></div><span></span></div>
+      ${isTouch() ? `<div class="ctrls">
+        <span class="key m">STICK</span><span>Move (push all the way to run)</span><span class="key m">DRAG</span><span>Look (right side)</span>
+        <span class="key m">GRAB</span><span>Grab / drop / punch</span><span class="key m">THROW</span><span>Throw what you hold</span>
+        <span class="key m">USE</span><span>Doors, truck, phone (hold to pick)</span><span class="key m">SKILL</span><span>Crew ability</span>
+        <span class="key m">FACE</span><span>Tap a crew face to switch</span><span class="key m">YOU</span><span>Tap your face: follow / wait</span>
+      </div>` : `      <div class="ctrls">
         <span class="key">WASD</span><span>Move</span><span class="key">Shift</span><span>Sprint</span>
         <span class="key">Space</span><span>Jump</span><span class="key">C</span><span>Crouch (sneak)</span>
         <span class="key m">LMB</span><span>Grab / drop / punch</span><span class="key m">RMB</span><span>Throw</span>
@@ -405,7 +422,7 @@ export class Screens {
         <span class="key">Q</span><span>Crew ability</span><span class="key">TAB</span><span>Switch crew</span>
         <span class="key">F</span><span>Crew follow / wait</span><span class="key">V</span><span>Camera view</span>
         <span class="key m">Wheel</span><span>Hold distance</span><span class="key">H</span><span>Horn (truck)</span>
-      </div>
+      </div>`}
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px"><span class="btn s p reset">RESET SAVE</span><span class="btn g res">RESUME</span></div></div>`);
     s.querySelectorAll('input[type=range]').forEach((r) => {
       const k = r.dataset.k, v = r.parentElement.querySelector('.v');

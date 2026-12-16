@@ -3,6 +3,7 @@ import { SculptPool } from '../sculpt/pool.js';
 import { buildRaw } from '../sculpt/registry.js';
 import { provideCharRaw } from '../models/characters.js';
 import { provideItemRaw } from './items.js';
+import { IS_MOBILE } from './device.js';
 
 const VER = 'cc3';
 const DB = 'crookedcrew_assets';
@@ -21,7 +22,9 @@ function idb() {
 
 export class Assets {
   constructor() {
-    const n = Math.max(2, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+    // phones: fewer threads (memory, heat) and coarser sculpts that build about twice as fast
+    const n = Math.max(2, Math.min(IS_MOBILE ? 3 : 6, (navigator.hardwareConcurrency || 4) - 1));
+    this.lod = IS_MOBILE ? 1.25 : 1;
     this.pool = new SculptPool(n);
     this.p = new Map();
     this.done = new Set();
@@ -45,12 +48,13 @@ export class Assets {
   build(kind, id) {
     const key = kind + ':' + id;
     if (this.p.has(key)) return this.p.get(key);
+    const ckey = this.lod === 1 ? key : key + '@' + this.lod;
     const pr = (async () => {
-      let raw = await this.getCached(key);
+      let raw = await this.getCached(ckey);
       if (!raw) {
-        if (this.pool.ok) { try { raw = await this.pool.build(kind, id); } catch (e) { console.warn('worker build failed', key, e); } }
-        if (!raw) raw = buildRaw(kind, id);
-        this.putCached(key, raw);
+        if (this.pool.ok) { try { raw = await this.pool.build(kind, id, this.lod); } catch (e) { console.warn('worker build failed', key, e); } }
+        if (!raw) raw = buildRaw(kind, id, this.lod);
+        this.putCached(ckey, raw);
       }
       if (kind === 'char') provideCharRaw(id, raw); else provideItemRaw(id, raw);
       this.done.add(key);

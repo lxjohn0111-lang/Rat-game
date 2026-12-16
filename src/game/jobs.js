@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { ITEMS } from './items.js';
 import { CREW, BOSS_CUT, TAG_WORDS, BOSS_OPENERS, BOSS_CLOSERS, EVENTS, TRUCKS } from './data.js';
 import { CG } from '../sdk/crazy.js';
-import { fmt } from '../ui/hud.js';
+import { fmt, K, isTouch } from '../ui/hud.js';
 
 const SITES = { suburbs: ['blue', 'yellow', 'granny'], main: ['quickbuy', 'rewind', 'laundro', 'cluckin'], uptown: ['dmv', 'bowling'] };
 const DMULT = { suburbs: 1, main: 1.7, uptown: 2.6, mansion: 3 };
@@ -116,7 +116,7 @@ export class Jobs {
     this.spawnSite(job);
     g.security.setup(site, {});
     // crew on the sidewalk in front of the house, truck at the curb
-    const at = new THREE.Vector3(site.entry.x + 1.2, 0.13, site.entry.z + 4.2);
+    const at = new THREE.Vector3(site.entry.x, 0.13, site.entry.z + 6.6); // on the sidewalk, in front of the gate
     g.spawnCrew(['tina', 'gus'], at, Math.PI);
     const ts = site.truckSpot;
     g.truck.teleport(ts.p.clone(), ts.ry);
@@ -132,11 +132,11 @@ export class Jobs {
     const toilet = g.loot.items.find((it) => it.id === 'goldtoilet');
     const cur = g.crew.current;
     const s = [
-      { text: 'Pick the front door lock <span class="key m">E</span> hold', done: door && !door.locked },
+      { text: `Pick the front door lock ${K('E')} hold`, done: door && !door.locked },
       { text: 'Find the Golden Toilet', done: j.found },
-      { text: 'Switch to Gus <span class="key m">TAB</span> he\'s the muscle', done: j.switched },
-      { text: 'Carry it to the truck <span class="key m">LMB</span>', done: j.loaded },
-      { text: 'Drive to the Hideout <span class="key m">E</span> at truck', done: j.home },
+      { text: `Switch to Gus ${K('TAB')} he's the muscle`, done: j.switched },
+      { text: `Carry it to the truck ${K('LMB')}`, done: j.loaded },
+      { text: `Drive to the Hideout ${K('E')} at truck`, done: j.home },
       { text: 'Call the Don to cash in 📞', done: false },
     ];
     if (!j.found && toilet && cur && g.loot.centerPos(toilet).distanceTo(cur.actor.pos) < 3.2) j.found = true;
@@ -318,8 +318,8 @@ export class Jobs {
       if (idx !== j.lastIdx) {
         if (j.lastIdx != null && idx > j.lastIdx) g.audio.ui('open');
         j.lastIdx = idx;
-        if (idx === 2) g.hud.toast("That toilet is HEAVY. Gus can lift it — press TAB!", 'warn', 4);
-        if (idx === 4) g.hud.toast('Look at the truck and press E to drive. Your crew hops in!', 'info', 4);
+        if (idx === 2) g.hud.toast(isTouch() ? "That toilet is HEAVY. Gus can lift it — tap his face!" : "That toilet is HEAVY. Gus can lift it — press TAB!", 'warn', 4);
+        if (idx === 4) g.hud.toast(isTouch() ? 'Look at the truck and tap DRIVE. Your crew hops in!' : 'Look at the truck and press E to drive. Your crew hops in!', 'info', 4);
         if (idx === 5) g.hud.toast('Now use the 📞 pay phone at the back wall to cash in!', 'good', 4);
       }
     }
