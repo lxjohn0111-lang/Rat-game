@@ -26,11 +26,17 @@ export class Input {
     window.addEventListener('blur', () => { this.keys.clear(); this.mb = [false, false, false]; });
     canvas.addEventListener('mousedown', (e) => {
       this.mb[e.button] = true; this.mhit[e.button] = true;
-      if (!this.locked && this.wantLock) this.lock();
+      if ((!this.locked || this.pseudo) && this.wantLock) this.lock();
     });
+    document.documentElement.addEventListener('mouseleave', () => { this.mx = -1; });
+    // Esc leaves the fallback look mode (real pointer lock handles Esc itself)
+    window.addEventListener('keydown', (e) => { if (e.code === 'Escape' && this.pseudo) this.unlock(); });
+    document.addEventListener('pointerlockerror', () => this.lockFailed());
     window.addEventListener('mouseup', (e) => { if (this.mb[e.button]) this.mup[e.button] = true; this.mb[e.button] = false; });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.mx = -1; this.my = -1;
     window.addEventListener('mousemove', (e) => {
+      this.mx = e.clientX; this.my = e.clientY;
       if (!this.locked) return;
       const mx = e.movementX || 0, my = e.movementY || 0;
       // guard against browser pointer-lock spikes
@@ -40,14 +46,34 @@ export class Input {
     window.addEventListener('wheel', (e) => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.locked) this.pseudo = false;
       this.onLockChange && this.onLockChange(this.locked);
     });
     this.wantLock = true;
   }
   lock() {
-    try { const p = this.canvas.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(() => { try { this.canvas.requestPointerLock(); } catch (e) {} }); } catch (e) { try { this.canvas.requestPointerLock(); } catch (e2) {} }
+    const c = this.canvas, fail = () => this.lockFailed();
+    const plain = () => { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(fail); } catch (e) { fail(); } };
+    try { const p = c.requestPointerLock({ unadjustedMovement: true }); if (p && p.catch) p.catch(plain); } catch (e) { plain(); }
   }
-  unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  // Pointer lock refused (sandboxed frames, some browsers): free mouse look + turning at the screen edges
+  lockFailed() {
+    setTimeout(() => {
+      if (document.pointerLockElement || this.pseudo || !this.wantLock) return;
+      this.pseudo = true; this.locked = true;
+      this.onLockChange && this.onLockChange(true);
+    }, 60);
+  }
+  edgeTurn(dt) {
+    if (!this.pseudo || this.mx < 0) return;
+    const W = innerWidth, e = 0.12;
+    const fx = this.mx < W * e ? -(1 - this.mx / (W * e)) : this.mx > W * (1 - e) ? (this.mx - W * (1 - e)) / (W * e) : 0;
+    this.dx += fx * 700 * dt;
+  }
+  unlock() {
+    if (this.pseudo) { this.pseudo = false; this.locked = false; this.onLockChange && this.onLockChange(false); return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
   down(c) { return this.enabled && this.keys.has(c); }
   hit(c) { return this.enabled && this.hits.has(c); }
   up(c) { return this.enabled && this.ups.has(c); }

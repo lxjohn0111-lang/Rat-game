@@ -524,6 +524,7 @@ class Game {
     this.last = now;
     if (this.pausedForAd) { this.input.endFrame(); return; }
     const playing = this.mode === 'foot' || this.mode === 'drive';
+    if (playing) this.input.edgeTurn(dt);
     const T0 = performance.now();
     if (playing) {
       this.time += dt;
