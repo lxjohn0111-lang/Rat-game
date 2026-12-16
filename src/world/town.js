@@ -54,7 +54,11 @@ export function house(b, M, o) {
   const dx = o.doorX ?? -2.6;
   const closed = !!o.closed;
   // foundation + floors
-  b.box(M.brickDark, 0, FY / 2 - 0.02, 0, W + 0.12, FY + 0.04, D + 0.12, { collide: false });
+  // brick skirt around the floor slabs (not under them, so it never shares the floor's top plane)
+  for (const s of [-1, 1]) {
+    b.box(M.brickDark, 0, FY / 2 - 0.02, s * (D / 2 + 0.03), W + 0.12, FY + 0.04, 0.06, { collide: false });
+    b.box(M.brickDark, s * (W / 2 + 0.03), FY / 2 - 0.02, 0, 0.06, FY + 0.04, D, { collide: false });
+  }
   if (closed) b.floor(M.wood, -W / 2, -D / 2, W / 2, D / 2, FY);
   else {
     b.floor(o.fLiv ?? M.wood, -W / 2, 0, sx, D / 2, FY);

@@ -11,7 +11,8 @@ const WOOD = 0x8a5a36, DWOOD = 0x5a3820, LWOOD = 0xb58858, WHITE = 0xf2efe8, CHR
 const BOOKC = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0x16a085, 0xecf0f1, 0x34495e, 0xd35400];
 const PRODUCT = [0xe74c3c, 0xf39c12, 0xf1c40f, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe84393, 0x00cec9, 0xfdcb6e, 0xffffff, 0xd63031, 0x6c5ce7];
 
-function W(b, x, z, ry, y, fn) { b.push(x, y || 0, z, ry || 0); fn(); b.pop(); }
+// place a piece at (x, z); with no explicit y it stands on whatever floor slab is under it
+function W(b, x, z, ry, y, fn) { b.push(x, y ?? b.groundAt?.(x, z) ?? 0, z, ry || 0); fn(); b.pop(); }
 
 // ---------------- home ----------------
 export function bed(b, x, z, ry = 0, o = {}) {
@@ -99,8 +100,8 @@ export function rug(b, x, z, ry = 0, o = {}) {
   W(b, x, z, ry, o.y, () => {
     const w = o.w ?? 2.2, d = o.d ?? 1.5;
     b.tbox(o.color ?? 0x9b3a4a, 0, 0.006, 0, w, 0.012, d, { r: 0.005, noShadow: true });
-    b.tbox(o.c2 ?? 0xe8c36a, 0, 0.01, 0, w - 0.25, 0.012, d - 0.25, { r: 0.005, noShadow: true });
-    b.tbox(o.color ?? 0x9b3a4a, 0, 0.014, 0, w - 0.4, 0.012, d - 0.4, { r: 0.005, noShadow: true });
+    b.tbox(o.c2 ?? 0xe8c36a, 0, 0.012, 0, w - 0.25, 0.012, d - 0.25, { r: 0.005, noShadow: true });
+    b.tbox(o.color ?? 0x9b3a4a, 0, 0.018, 0, w - 0.4, 0.012, d - 0.4, { r: 0.005, noShadow: true });
   });
 }
 export function bookshelf(b, x, z, ry = 0, o = {}) {
@@ -369,7 +370,7 @@ export function cooler(b, x, z, ry = 0, o = {}) {
     const n = Math.round(L / 0.8);
     for (let i = 0; i < n; i++) {
       const cx = -L / 2 + (i + 0.5) * (L / n);
-      b.tbox(0xdff6ff, cx, 1.0, 0.33, L / n - 0.08, 1.75, 0.04, { r: 0.01, emit: 0.6, rough: 0.1, noShadow: true });
+      b.tbox(0xdff6ff, cx, 1.0, 0.355, L / n - 0.08, 1.75, 0.04, { r: 0.01, emit: 0.6, rough: 0.1, noShadow: true });
       for (let k = 0; k < 5; k++) for (let j = 0; j < 5; j++) b.tcyl(pick(PRODUCT), cx - 0.26 + j * 0.13, 0.28 + k * 0.33, 0.37, 0.035, 0.035, 0.14, { seg: 8, emit: 0.25, noShadow: true });
       b.tbox(CHROME, cx + L / n / 2 - 0.1, 1.0, 0.39, 0.03, 0.5, 0.03, { metal: 1, r: 0.01 });
     }

@@ -40,6 +40,7 @@ export class Builder {
     this.doors = [];
     this.marks = {}; // named points
     this.extra = []; // separate objects (signs etc.)
+    this.floors = []; // world-space floor slabs, for placing furniture on top
   }
   get M() { return this.stack[this.stack.length - 1]; }
   get RY() { return this.rots[this.rots.length - 1]; }
@@ -201,7 +202,7 @@ export class Builder {
     const fc = op.frame ?? 0xf4f0e6, d = t + 0.06, fw = 0.07;
     const B = (cx, cy, sx, sy, sz, col = fc) => (axis === 'x' ? this.tbox(col, cx, cy, f, sx, sy, sz, { r: 0.015 }) : this.tbox(col, f, cy, cx, sz, sy, sx, { r: 0.015 }));
     B(at, y - fw / 2 + 0.01, w + 0.2, fw, d + 0.08); // sill
-    B(at, y + h + fw / 2, w + 0.14, fw, d);
+    B(at, y + h + fw / 2 - 0.012, w + 0.14, fw, d);
     B(at - w / 2 - fw / 2 + 0.01, y + h / 2, fw, h + 0.1, d);
     B(at + w / 2 + fw / 2 - 0.01, y + h / 2, fw, h + 0.1, d);
     if (!op.noMullion) {
@@ -231,9 +232,9 @@ export class Builder {
   doorFrame(axis, f, at, y, w, h, t, op = {}) {
     const fc = op.frame ?? 0xf4f0e6, d = t + 0.05, fw = 0.08;
     const B = (cx, cy, sx, sy, sz) => (axis === 'x' ? this.tbox(fc, cx, cy, f, sx, sy, sz, { r: 0.015 }) : this.tbox(fc, f, cy, cx, sz, sy, sx, { r: 0.015 }));
-    B(at, y + h + fw / 2, w + fw * 2, fw, d);
-    B(at - w / 2 - fw / 2, y + h / 2, fw, h, d);
-    B(at + w / 2 + fw / 2, y + h / 2, fw, h, d);
+    B(at, y + h + fw / 2 - 0.012, w + fw * 2, fw, d);
+    B(at - w / 2 - fw / 2 + 0.012, y + h / 2, fw, h, d);
+    B(at + w / 2 + fw / 2 - 0.012, y + h / 2, fw, h, d);
     if (op.door !== false) {
       // hinge at left end (at - w/2), door closed along the wall direction
       const hingeLocal = axis === 'x' ? [at - w / 2 + 0.02, y, f] : [f, y, at - w / 2 + 0.02];
@@ -243,8 +244,24 @@ export class Builder {
       });
     }
   }
-  floor(mat, x0, z0, x1, z1, y, t = 0.2, o = {}) { this.box(mat, (x0 + x1) / 2, y - t / 2, (z0 + z1) / 2, x1 - x0, t, z1 - z0, o); }
-  ceiling(mat, x0, z0, x1, z1, y, t = 0.15) { this.box(mat, (x0 + x1) / 2, y + t / 2, (z0 + z1) / 2, x1 - x0, t, z1 - z0); }
+  floor(mat, x0, z0, x1, z1, y, t = 0.2, o = {}) {
+    this.box(mat, (x0 + x1) / 2, y - t / 2, (z0 + z1) / 2, x1 - x0, t, z1 - z0, o);
+    const a = this.wp(x0, y, z0), c = this.wp(x1, y, z1);
+    this.floors.push({ x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z), y: a.y });
+  }
+  // height of the floor under local (x, z), relative to the current frame (0 when standing on the ground)
+  groundAt(x, z) {
+    const p = this.wp(x, 0, z);
+    let best = 0;
+    for (const f of this.floors) {
+      if (p.x < f.x0 - 1e-3 || p.x > f.x1 + 1e-3 || p.z < f.z0 - 1e-3 || p.z > f.z1 + 1e-3) continue;
+      const dy = f.y - p.y;
+      if (dy > 0.01 && dy < 1.2) best = Math.max(best, dy);
+    }
+    return best;
+  }
+  // the ceiling hangs 2 cm below y so its underside never shares a plane with a roof slab resting on the walls
+  ceiling(mat, x0, z0, x1, z1, y, t = 0.15) { this.box(mat, (x0 + x1) / 2, y - 0.02 + t / 2, (z0 + z1) / 2, x1 - x0, t, z1 - z0); }
   // gable roof: ridge along X (axis 'x') or Z
   roof(axis, x0, z0, x1, z1, y, rise, over, mat, gableMat, trim = 0xf4f0e6) {
     const T = 0.14;

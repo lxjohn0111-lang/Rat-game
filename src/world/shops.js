@@ -88,7 +88,7 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     F.stool(b, 4.8, 6.1, 0, { h: 0.62 });
     F.arcade(b, 6.2, -2.7, -Math.PI / 2, { color: 0x2a8ad8 });
     lootSpot(site, b, 'arcade', 6.1, SFY, -1.6, -Math.PI / 2);
-    for (const [x, z] of [[-3, 2.0], [-2.6, -0.6], [0.4, 1.8], [0, -0.8], [-6.2, -2.5], [0.6, 3.2]]) lootSpot(site, b, 'vhs', x, SFY + 1.45, z, Math.random() * 3);
+    for (const [x, z] of [[-3, 2.0], [-2.6, -0.6], [0.4, 1.8], [0, -0.8], [-3.1, -1.1], [0.3, 2.4]]) lootSpot(site, b, 'vhs', x, SFY + 1.45, z, Math.random() * 3);
     lootSpot(site, b, 'tv', 1.8, SFY, 5.4, Math.PI);
     // back room
     lootSpot(site, b, 'vhscrate', -2.2, SFY, -5.6);
@@ -291,10 +291,15 @@ function buildMansion({ phys, M, sites, finish, Builder }) {
   b.col(0, 1.5, fz + 0.05, 3.5, 1.5, 0.12, 0, { type: 'gate' });
   b.mark('gate', 0, 0, fz);
   // building
-  b.box(M.brick, 0, FYm / 2, 0, W + 0.6, FYm, D + 0.6, {});
+  // plinth: a base under the floor slab plus a brick ledge around it (no face shared with the floor)
+  b.box(M.brick, 0, (FYm - 0.2) / 2, 0, W, FYm - 0.2, D, {});
+  for (const s of [-1, 1]) {
+    b.box(M.brick, 0, FYm / 2, s * (D / 2 + 0.15), W + 0.6, FYm, 0.3, {});
+    b.box(M.brick, s * (W / 2 + 0.15), FYm / 2, 0, 0.3, FYm, D, {});
+  }
   b.floor(M.checker, -W / 2, -D / 2, W / 2, D / 2, FYm);
-  // front steps
-  for (let i = 0; i < 3; i++) b.box(M.concrete, 0, 0.1 + i * 0.1, D / 2 + 1.4 - i * 0.4, 8 - i * 0.6, 0.2 + i * 0.2, 1.2, {});
+  // front steps (end at the ledge instead of overlapping it)
+  for (let i = 0; i < 3; i++) { const z0 = D / 2 + 0.3, z1 = D / 2 + 2.0 - i * 0.4; b.box(M.concrete, 0, 0.1 + i * 0.1, (z0 + z1) / 2, 8 - i * 0.6, 0.2 + i * 0.2, z1 - z0, {}); }
   const fw = (at) => ({ at, w: 1.6, y: 0.9, h: 2.6, kind: 'window', outSign: 1, alarm: true, shutters: 0x2a4a3a });
   b.wallX(D / 2, -W / 2 - t / 2, W / 2 + t / 2, FYm, H, t, ext, inn, [{ at: 0, w: 2.2, y: 0, h: 3.2, kind: 'door', color: 0x5a2a1a, locked: true, swing: 1, id: 'mansion:front', style: 'front', alarm: true }, fw(-15), fw(-10), fw(-5), fw(5), fw(10), fw(15)]);
   b.wallX(-D / 2, -W / 2 - t / 2, W / 2 + t / 2, FYm, H, t, inn2, ext, [{ at: -14, w: 1.2, y: 0, h: 2.3, kind: 'door', color: 0x6a7a8a, locked: true, swing: -1, id: 'mansion:back', style: 'metal' }]);
@@ -332,7 +337,7 @@ function buildMansion({ phys, M, sites, finish, Builder }) {
   b.wallX(-3, -8, 8, FYm, H, 0.25, inn, inn2, [{ at: 0, w: 2.4, y: 0, h: 3.0, kind: 'door', color: 0x6a2a1a, locked: true, swing: -1, id: 'mansion:throne', style: 'front' }]);
   // hall
   b.tbox(0xb01a2a, 0, FYm + 0.01, 3, 2.6, 0.02, 12, { r: 0.004, noShadow: true });
-  b.tbox(gold, 0, FYm + 0.015, 3, 2.75, 0.01, 12.1, { r: 0.002, noShadow: true, metal: 1 });
+  b.tbox(gold, 0, FYm + 0.005, 3, 2.75, 0.01, 12.1, { r: 0.002, noShadow: true, metal: 1 });
   F.ceilingLamp(b, 0, 4.5, FYm + H, { kind: 'chandelier', intensity: 10, dist: 14 });
   for (const s of [-1, 1]) {
     for (const z of [0, 5, 10]) b.tcyl(0xf4efe6, s * 6.2, FYm + H / 2, z, 0.28, 0.32, H, { seg: 18, collide: true });

@@ -235,6 +235,7 @@ export function texMat(name, opts = {}, ...args) {
     polygonOffset: !!opts.offset, polygonOffsetFactor: opts.offset ? -1 : 0, polygonOffsetUnits: opts.offset ? -1 : 0,
   });
   m.userData.texScale = opts.scale ?? 1;
+  m.name = key;
   matCache[key] = m;
   return m;
 }
