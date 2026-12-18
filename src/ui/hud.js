@@ -7,7 +7,7 @@ const ABIL_ICON = { shove: '💥', pick: '🔓', pack: '📦', charge: '🐂', g
 const ABIL_NAME = { shove: 'SHOVE', pick: 'QUICK PICK', pack: 'PACK IT', charge: 'CHARGE', gas: 'STINK BOMB', dash: 'DASH', grapple: 'GRAPPLE', emp: 'EMP' };
 export { ABIL_ICON, ABIL_NAME };
 const MODE_ICON = { follow: '👣', help: '🤝', wait: '✋', ride: '🚚', busted: '⛓', player: '' };
-const _p = new THREE.Vector3();
+const _p = new THREE.Vector3(), _c = new THREE.Vector3();
 export const fmt = (n) => '$' + Math.round(n).toLocaleString('en-US');
 // a key hint: the key on desktop, the on-screen button's name on touch screens
 const TOUCH_KEY = { E: 'USE', LMB: 'GRAB', RMB: 'THROW', TAB: 'TAP FACE', Q: 'SKILL', F: 'TAP YOU', SPACE: 'BRAKE', H: 'HORN', R: 'FLIP', Enter: 'TAP' };
@@ -41,6 +41,9 @@ export class HUD {
     this.drive = root.appendChild(el('div', 'drive hidden'));
     this.toasts = root.appendChild(el('div', 'toasts'));
     this.mkLayer = root.appendChild(el('div', ''));
+    this.nextEl = root.appendChild(el('div', 'nxt hidden', '<span class="tag">NEXT</span><span class="t"></span>'));
+    this.nextT = this.nextEl.querySelector('.t');
+    this.nextSeen = false; this.nextText = '';
     this.ctp = root.appendChild(el('div', 'ctp hidden', 'CLICK TO PLAY<small>WASD move · Mouse look · LMB grab · E interact</small>'));
     this.cur = null;
     this.markers = new Map();
@@ -57,6 +60,7 @@ export class HUD {
   // the HUD shrinks on small windows and phones
   fit() {
     const k = Math.max(0.6, Math.min(1, Math.min(innerWidth / 1280, innerHeight / 720) * 1.12));
+    this.hsK = k;
     document.documentElement.style.setProperty('--hs', k.toFixed(3));
     this.hs = k;
   }
@@ -142,6 +146,15 @@ export class HUD {
   waypoint(key, pos, icon, label, cls = '') {
     const m = this.marker('wp_' + key, pos, `<div class="pin"><span>${icon}</span></div>${label}`, 'way ' + cls);
     m.edge = true;
+  }
+  // the one-line "what now?" instruction at the top of the screen; shown for every frame it is called
+  next(text) {
+    if (!text) return;
+    this.nextSeen = true;
+    if (text === this.nextText) return;
+    this.nextText = text;
+    this.nextT.innerHTML = text;
+    this.nextEl.classList.remove('hidden', 'pulse'); void this.nextEl.offsetWidth; this.nextEl.classList.add('pulse');
   }
   // ---------------- crew + ability ----------------
   crewChanged() {
@@ -277,15 +290,30 @@ export class HUD {
     this.promptEl.style.display = foot ? '' : 'none';
     // markers: project + cull
     const cam = g.render.camera, W = innerWidth, H = innerHeight;
+    // corner panels that edge pins must not cover (measured now and then, not every frame)
+    const now = performance.now();
+    if (!this.panelT || now - this.panelT > 600) { this.panelT = now; this.objR = this.obj.getBoundingClientRect(); this.moneyR = this.money.getBoundingClientRect(); }
     for (const [k, m] of this.markers) {
       if (!this.seen.has(k) && !m.float) { m.e.remove(); this.markers.delete(k); continue; }
       _p.copy(m.pos).project(cam);
       const behind = _p.z > 1;
       let x = (_p.x * 0.5 + 0.5) * W, y = (-_p.y * 0.5 + 0.5) * H;
       if (m.edge) {
-        if (behind) { x = x < W / 2 ? W - 70 : 70; y = H * 0.45; }
-        const pad = 60;
-        x = Math.min(W - pad, Math.max(pad, x)); y = Math.min(H - 150, Math.max(pad + 70, y));
+        // off-screen pins slide along the screen edge and grow an arrow pointing the way
+        const hk = this.hsK ?? 1, pad = 60 * hk, y0 = pad + 70 * hk, y1 = H - 150 * hk;
+        const off = behind || x < pad || x > W - pad || y < y0 || y > y1;
+        const ar = m.e.querySelector('.arr') || m.e.appendChild(el('div', 'arr'));
+        if (off) {
+          _c.copy(m.pos).applyMatrix4(cam.matrixWorldInverse);
+          let ang = Math.atan2(-_c.y, _c.x);
+          if (_c.z > 0) ang = _c.x >= 0 ? Math.max(-0.5, Math.min(0.5, ang)) : (ang > 0 ? Math.max(Math.PI - 0.5, ang) : Math.min(-Math.PI + 0.5, ang));
+          // on an ellipse, so pins stay clear of the corner panels
+          const cx = W / 2, cy = (y0 + y1) / 2, ea = W / 2 - pad, eb = (y1 - y0) / 2, dx = Math.cos(ang), dy = Math.sin(ang);
+          const t = 1 / Math.sqrt((dx / ea) ** 2 + (dy / eb) ** 2);
+          x = cx + dx * t; y = cy + dy * t;
+          for (const r of [this.objR, this.moneyR]) if (r && r.height > 0 && x > r.left - 40 && x < r.right + 40 && y < r.bottom + 34) y = r.bottom + 34;
+          ar.style.display = ''; ar.style.transform = `rotate(${ang.toFixed(3)}rad)`;
+        } else ar.style.display = 'none';
         const d = cam.position.distanceTo(m.pos);
         const de = m.e.querySelector('.dist') || m.e.appendChild(el('div', 'dist'));
         de.textContent = Math.round(d) + 'm';
@@ -294,5 +322,7 @@ export class HUD {
       m.e.style.left = x.toFixed(1) + 'px'; m.e.style.top = y.toFixed(1) + 'px';
     }
     this.seen.clear();
+    if (!this.nextSeen && this.nextText) { this.nextText = ''; this.nextEl.classList.add('hidden'); }
+    this.nextSeen = false;
   }
 }

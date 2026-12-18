@@ -61,7 +61,7 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     // office
     F.desk(b, 4.6, -7.2, 0, { w: 1.4, lamp: true });
     lootSpot(site, b, 'computer', 4.4, SFY + 0.69, -7.3, 0);
-    lootSpot(site, b, 'safe', 7.8, SFY, -7.1, -Math.PI / 2);
+    lootSpot(site, b, 'safe', 2.8, SFY, -7.5, 0);
     lootSpot(site, b, 'moneybag', 1.5, SFY, -6.5);
     F.ceilingLamp(b, 5, -6, SFY + 3.6, { kind: 'pendant', shade: 0x3a6a4a, intensity: 4 });
     for (let i = 0; i < 4; i++) F.chair(b, -6 + i * 0.6, -6.5, 0, { color: 0x6a6a6a });
@@ -82,10 +82,10 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     F.wallShelf(b, -6.75, 0.6, Math.PI / 2, { len: 7.4, kind: 'vhs' });
     F.wallShelf(b, 6.75, 0.6, -Math.PI / 2, { len: 4.2, kind: 'vhs' });
     for (const x of [-3, 0.2]) F.gondola(b, x, 0.6, Math.PI / 2, { len: 4.2, kind: 'vhs', trim: 0xff3fa0, h: 1.4 });
-    F.counter(b, 4.6, 5.3, Math.PI, { len: 2.8, color: 0x6c3a8a, register: false });
-    lootSpot(site, b, 'cashreg', 4.2, SFY + 1.045, 5.3, Math.PI);
-    site.sleepers.push({ look: 'clerk', p: b.wp(4.8, SFY, 6.1), ry: b.RY + Math.PI, chair: true });
-    F.stool(b, 4.8, 6.1, 0, { h: 0.62 });
+    F.counter(b, 5.1, 4.55, -Math.PI / 2, { len: 2.4, color: 0x6c3a8a, register: false });
+    lootSpot(site, b, 'cashreg', 5.1, SFY + 1.045, 4.2, -Math.PI / 2);
+    site.sleepers.push({ look: 'clerk', p: b.wp(6.05, SFY, 4.6), ry: b.RY - Math.PI / 2, chair: true });
+    F.stool(b, 6.05, 4.6, 0, { h: 0.62 });
     F.arcade(b, 6.2, -2.7, -Math.PI / 2, { color: 0x2a8ad8 });
     lootSpot(site, b, 'arcade', 6.1, SFY, -1.6, -Math.PI / 2);
     for (const [x, z] of [[-3, 2.0], [-2.6, -0.6], [0.4, 1.8], [0, -0.8], [-3.1, -1.1], [0.3, 2.4]]) lootSpot(site, b, 'vhs', x, SFY + 1.45, z, Math.random() * 3);
@@ -116,7 +116,11 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     for (let i = 0; i < 7; i++) if (i !== 2 && i !== 5) F.washerStatic(b, -6.4, -3.0 + i * 0.7, Math.PI / 2, { light: i % 3 ? 0x5fff7a : 0xff5f5f });
     lootSpot(site, b, 'washer', -6.4, SFY, -3.0 + 2 * 0.7, Math.PI / 2);
     lootSpot(site, b, 'washer', -6.4, SFY, -3.0 + 5 * 0.7, Math.PI / 2);
-    for (let i = 0; i < 6; i++) { F.washerStatic(b, 6.4, -3.0 + i * 0.72, -Math.PI / 2, { color: 0xe8e8e0 }); }
+    for (let i = 0; i < 6; i++) { F.washerStatic(b, 6.4, -3.0 + i * 0.72, -Math.PI / 2, { color: 0xe8e8e0 }); F.washerStatic(b, 6.4, -3.0 + i * 0.72, -Math.PI / 2, { color: 0xdcdcd4, y: SFY + 0.9, light: 0xffd35f }); }
+    for (const [x, z, ry] of [[2.2, 2.0, 0.3], [-2.6, 2.4, -0.4]]) { b.push(x, SFY, z, ry); b.tbox(0x9aa0a8, 0, 0.55, 0, 0.7, 0.5, 0.5, { r: 0.03, metal: 0.6, rough: 0.4, collide: true }); b.tbox(0xf4f4f0, 0, 0.78, 0, 0.6, 0.06, 0.4, { r: 0.03 }); b.tbox(0x7ac0c8, 0.1, 0.84, 0.05, 0.4, 0.12, 0.3, { r: 0.05 }); for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.tcyl(0x2a2a2a, sx * 0.3, 0.06, sz * 0.2, 0.05, 0.05, 0.04, { rx: Math.PI / 2, seg: 10 }); b.pop(); }
+    F.bench(b, 0.6, 3.4, 0);
+    F.plant(b, -6.3, 6.3, 0, { s: 1.2 }); F.plant(b, 6.3, 6.3, 0, { s: 1.2 });
+    F.poster(b, (x, w, h) => { x.fillStyle = '#5fe0ff'; x.fillRect(0, 0, w, h); x.fillStyle = '#1a2a4a'; x.font = '900 40px sans-serif'; x.textAlign = 'center'; x.fillText('NO DYEING', w / 2, 70); x.fillText('IN THE', w / 2, 120); x.fillText('MACHINES', w / 2, 170); x.fillStyle = '#ff5fa8'; x.beginPath(); x.arc(w / 2, 280, 50, 0, 7); x.fill(); }, 0, SFY + 1.9, -3.71, 0, 0.7, 1.0);
     F.table(b, 0, -0.5, 0, { w: 2.4, d: 1.0, h: 0.8, color: 0xd8dce0 });
     lootSpot(site, b, 'teddy', -0.6, SFY + 0.8, -0.5, 0.4);
     F.vending(b, 3.8, -3.2, 0, { color: 0x2a8ad8 });
@@ -170,6 +174,9 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     for (let i = 0; i < 3; i++) { b.tbox(0xb8c0c8, -3 + i * 1.2, SFY + 0.5, -4.4, 1.0, 1.0, 0.8, { r: 0.03, metal: 0.8, rough: 0.3, collide: true }); b.tbox(0xe8a040, -3 + i * 1.2, SFY + 1.0, -4.4, 0.8, 0.04, 0.6, { r: 0.01, emit: 0.3 }); }
     lootSpot(site, b, 'bucket', 1.8, SFY + 1.02, -4.4);
     for (const [x, z] of [[-5.5, 3.2], [-2.2, 3.2], [1.2, 4.6], [-5.5, 6]]) F.booth(b, x, z, 0, { color: 0xd63031 });
+    for (const z of [0.6, 2.8]) { F.table(b, 6.0, z, 0, { round: true, w: 0.8, h: 1.0, color: 0xfafafa }); for (const a of [0, Math.PI]) F.stool(b, 6.0 + Math.sin(a) * 0.65, z + Math.cos(a) * 0.65, 0, { h: 0.74, color: 0xd63031 }); }
+    b.tbox(0x8a5a36, 3.0, SFY + 0.5, 4.3, 0.8, 1.0, 0.5, { r: 0.03, collide: true }); for (let i = 0; i < 4; i++) b.tbox([0xd63031, 0xf1c40f, 0xd63031, 0xf1c40f][i], 3.0, SFY + 1.02 + i * 0.03, 4.3, 0.5, 0.025, 0.36, { r: 0.008 });
+    F.plant(b, -7.4, 6.4, 0, { s: 1.2 }); F.plant(b, 7.4, -0.6, 0, { s: 1.1 });
     lootSpot(site, b, 'trophy', -6.8, SFY, -5.6);
     lootSpot(site, b, 'safe', 6.6, SFY, -5.5, -Math.PI / 2);
     tubes(b, 16, 12, 3.5, 3, 2, { color: 0xfff0d8 });
@@ -194,14 +201,25 @@ export function buildShops({ phys, M, sites, finish, Builder }) {
     }
     F.bigSign(b, 'NOW SERVING  42', 0, SFY + 3.2, 4.0, Math.PI, { w: 3.6, glow: '#ff5f5f', color: '#ffd0d0', back: 0x111111, size: 120, li: 2 });
     for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) F.chair(b, -5 + i * 0.7 + (i > 2 ? 1.5 : 0), 1.2 + r * 1.7, Math.PI, { color: 0xd8a040, metal: true });
-    F.plant(b, -10, 8.5, 0, { s: 1.4 }); F.plant(b, 10, 8.5, 0, { s: 1.4 });
+    F.plant(b, -10, 8.5, 0, { s: 1.4 }); F.plant(b, 10, 8.5, 0, { s: 1.4 }); F.plant(b, -10.3, -5.4, 0, { s: 1.2 }); F.plant(b, 10.3, -5.4, 0, { s: 1.2 });
+    // queue ropes in front of the counters, with a gap facing the entrance
+    for (const side of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const x = side * (0.75 + i * 1.5);
+      b.tcyl(0xd8b04a, x, SFY + 0.5, -1.5, 0.03, 0.03, 1.0, { seg: 8, metal: 1, rough: 0.25 });
+      b.tcyl(0x2a2a2a, x, SFY + 0.02, -1.5, 0.16, 0.16, 0.04, { seg: 14, metal: 0.5 });
+      b.tsph(0xd8b04a, x, SFY + 1.02, -1.5, 0.045, { metal: 1, rough: 0.25 });
+      if (i < 5) { b.tbox(0xb01a2a, x + side * 0.75, SFY + 0.9, -1.5, 1.42, 0.04, 0.04, { r: 0.015 }); b.col(x + side * 0.75, SFY + 0.5, -1.5, 0.75, 0.5, 0.05); }
+    }
+    b.tbox(0xe8eef2, 9.9, SFY + 0.55, 6.2, 0.4, 1.1, 0.4, { r: 0.04, collide: true }); b.tcyl(0x9fd8ef, 9.9, SFY + 1.3, 6.2, 0.17, 0.17, 0.42, { seg: 16, rough: 0.05 });
+    b.tbox(0xd63031, -1.8, SFY + 0.7, 9.4, 0.5, 1.4, 0.4, { r: 0.05, collide: true }); b.tbox(0xffffff, -1.8, SFY + 1.15, 9.19, 0.3, 0.2, 0.02, { r: 0.01, emit: 0.4, noShadow: true });
+    F.bigSign(b, 'TAKE A NUMBER', -1.8, SFY + 1.75, 9.35, Math.PI, { w: 1.2, tw: 512, th: 128, size: 60, glow: '#ffd35f', back: 0x1a1a24, light: false });
     // back office with the license stamp
     b.wallX(-6.2, -11, 11, SFY, 3.8, 0.16, M.plaster('#d8e0d8'), M.paper('#e8e0d0', '#c8b898', 'stripe'), [{ at: 7, w: 1.0, y: 0, h: 2.2, kind: 'door', color: 0x6a8a9a, locked: true, swing: -1, id: 'dmv:office' }]);
     F.desk(b, 2, -8.6, 0, { w: 1.8, lamp: true });
     site.stamp = b.wp(2, SFY + 0.72, -8.4);
     lootSpot(site, b, 'stamp', 1.6, SFY + 0.69, -8.3);
     for (let i = 0; i < 4; i++) b.tbox(0x8a9aa0, -9 + i * 0.7, SFY + 0.7, -9.6, 0.6, 1.4, 0.6, { r: 0.02, metal: 0.6, rough: 0.35, collide: true });
-    lootSpot(site, b, 'safe', 9.6, SFY, -9.2, -Math.PI / 2);
+    lootSpot(site, b, 'safe', 5.0, SFY, -9.35, 0);
     lootSpot(site, b, 'globe', -2.5, SFY, -8.8);
     F.ceilingLamp(b, 1, -8, SFY + 3.8, { kind: 'tube', intensity: 5 });
     tubes(b, 22, 14, 3.8, 3, 2, { intensity: 6, flicker: true });
@@ -300,6 +318,8 @@ function buildMansion({ phys, M, sites, finish, Builder }) {
   b.floor(M.checker, -W / 2, -D / 2, W / 2, D / 2, FYm);
   // front steps (end at the ledge instead of overlapping it)
   for (let i = 0; i < 3; i++) { const z0 = D / 2 + 0.3, z1 = D / 2 + 2.0 - i * 0.4; b.box(M.concrete, 0, 0.1 + i * 0.1, (z0 + z1) / 2, 8 - i * 0.6, 0.2 + i * 0.2, z1 - z0, {}); }
+  // back steps up to the service door
+  for (let i = 0; i < 3; i++) { const z0 = -D / 2 - 0.3, z1 = -D / 2 - 1.5 + i * 0.4; b.box(M.concrete, -14, 0.1 + i * 0.1, (z0 + z1) / 2, 2.2 - i * 0.2, 0.2 + i * 0.2, z0 - z1, {}); }
   const fw = (at) => ({ at, w: 1.6, y: 0.9, h: 2.6, kind: 'window', outSign: 1, alarm: true, shutters: 0x2a4a3a });
   b.wallX(D / 2, -W / 2 - t / 2, W / 2 + t / 2, FYm, H, t, ext, inn, [{ at: 0, w: 2.2, y: 0, h: 3.2, kind: 'door', color: 0x5a2a1a, locked: true, swing: 1, id: 'mansion:front', style: 'front', alarm: true }, fw(-15), fw(-10), fw(-5), fw(5), fw(10), fw(15)]);
   b.wallX(-D / 2, -W / 2 - t / 2, W / 2 + t / 2, FYm, H, t, inn2, ext, [{ at: -14, w: 1.2, y: 0, h: 2.3, kind: 'door', color: 0x6a7a8a, locked: true, swing: -1, id: 'mansion:back', style: 'metal' }]);
@@ -346,9 +366,16 @@ function buildMansion({ phys, M, sites, finish, Builder }) {
     F.painting(b, s * 7.85, FYm + 2.3, 2.5, s * -Math.PI / 2, { art: s > 0 ? 4 : 1, w: 1.2, h: 0.9 });
   }
   lootSpot(site, b, 'clock', -7.4, FYm, 11.8, Math.PI / 2);
-  lootSpot(site, b, 'champagne', 0.6, FYm + 0.82, -1.0);
-  F.table(b, 0, -1.2, 0, { w: 2.4, d: 0.9, h: 0.8, color: 0x5a2a1a, cloth: 0xf8f0e0 });
-  lootSpot(site, b, 'cake', -0.6, FYm + 0.82, -1.2);
+  // banquet table on the west side of the hall, lounge corner on the east side (the carpet to the throne door stays clear)
+  F.table(b, -4.6, 1.0, Math.PI / 2, { w: 2.4, d: 0.9, h: 0.8, color: 0x5a2a1a, cloth: 0xf8f0e0 });
+  for (const z of [0.4, 1.6]) { F.chair(b, -5.35, z, Math.PI / 2, { color: 0x5a2a1a, seat: 0xb01a2a }); F.chair(b, -3.85, z, -Math.PI / 2, { color: 0x5a2a1a, seat: 0xb01a2a }); }
+  lootSpot(site, b, 'champagne', -4.5, FYm + 0.82, 0.3);
+  lootSpot(site, b, 'cake', -4.65, FYm + 0.82, 1.5);
+  F.couchStatic(b, 4.4, -0.6, 0, { color: 0xb01a2a, w: 1.0 });
+  F.couchStatic(b, 4.4, 2.4, Math.PI, { color: 0xb01a2a, w: 1.0 });
+  F.table(b, 4.4, 0.9, 0, { round: true, w: 0.8, h: 0.6, color: 0x5a2a1a });
+  F.rug(b, 4.4, 0.9, Math.PI / 2, { w: 4.0, d: 2.2, color: 0x1a2a4a, c2: 0xc89a3a });
+  for (const s of [-1, 1]) F.plant(b, s * 2.2, -2.5, 0, { s: 1.3, pot: 0xc89a3a });
   // gallery (west)
   for (const z of [-9, -3, 3, 9]) { lootSpot(site, b, 'painting', -19.6, FYm + 1.4, z, Math.PI / 2); b.tbox(0x5a2a1a, -19.4, FYm + 1.0, z, 0.5, 0.06, 1.0, { r: 0.01, collide: true }); }
   for (const [x, z] of [[-14, -6], [-14, 6]]) { b.tbox(0xf4efe6, x, FYm + 0.5, z, 1.0, 1.0, 1.0, { r: 0.04, collide: true }); lootSpot(site, b, z < 0 ? 'globe' : 'bust', x, FYm + 1.0, z, Math.PI / 2); }

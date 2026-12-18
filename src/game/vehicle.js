@@ -202,6 +202,9 @@ export class Truck {
     const l = this.toLocal(p), D = this.D;
     return Math.abs(l.x) < D.W / 2 + 0.1 && l.z > D.bedZ0 - 0.15 && l.z < D.bedZ1 + 0.1 && l.y > D.floorY - OY - 0.25 && l.y < D.floorY - OY + D.T.side + 1.8;
   }
+  // a point above the middle of the cargo bed (world space)
+  bedCenter(out = new THREE.Vector3(), up = 0.45) { const D = this.D; return this.toWorld(out.set(0, D.floorY - OY + up, (D.bedZ0 + D.bedZ1) / 2), out); }
+  bedSize() { const D = this.D; return [D.W - 0.12, D.T.side + 0.3, D.bedZ1 - D.bedZ0]; }
   driverDoor() { return this.toWorld(new THREE.Vector3(this.D.W / 2 + 0.7, 0.2 - OY, (this.D.cabZ0 + this.D.cabZ1) / 2)); }
   exitPoint(side = 1) { return this.toWorld(new THREE.Vector3(side * (this.D.W / 2 + 0.85), 0.25 - OY, (this.D.cabZ0 + this.D.cabZ1) / 2)); }
   teleport(pos, ry) {

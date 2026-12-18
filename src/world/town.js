@@ -38,7 +38,9 @@ export function mats() {
 }
 
 export function lootSpot(site, b, id, x, y, z, ry = 0) {
-  site.loot.push({ id, p: b.wp(x, y, z), ry: b.RY + ry });
+  const s = { id, p: b.wp(x, y, z), ry: b.RY + ry };
+  site.loot.push(s);
+  (b.lootPts ||= []).push(s);
 }
 export function newSite(id, name, district, o = {}) {
   return { id, name, district, loot: [], guards: [], cams: [], lasers: [], granny: null, doors: [], center: null, radius: o.radius ?? 18, alarmGlass: !!o.alarmGlass, sleepers: [], ...o };
@@ -157,7 +159,7 @@ export function buildTown(phys, lm, scene) {
   const M = mats();
   const sites = {};
   const chunks = [];
-  const allDoors = [], allGlass = [];
+  const allDoors = [], allGlass = [], allOpenings = [];
   const lightsFrom = (b, tag) => { for (const l of b.lights) lm.add(l.pos, l.color, l.intensity, l.dist, { ...l.opts, tag }); };
   const finish = (b, tag) => {
     b.finish(scene);
@@ -165,6 +167,7 @@ export function buildTown(phys, lm, scene) {
     lightsFrom(b, tag);
     for (const d of b.doors) { d.site = tag; allDoors.push(d); }
     for (const g of b.glass) { g.site = tag; allGlass.push(g); }
+    for (const o of b.openings) { o.site = tag; allOpenings.push(o); }
     return b;
   };
 
@@ -205,40 +208,66 @@ export function buildTown(phys, lm, scene) {
       papers: [M.paper('#f0e2c0', '#dcc89a', 'stripe'), M.paper('#dff0e8', '#bcd8c8', 'dots'), M.paper('#e6dcf0', '#c8b8dc', 'flower'), M.tileW('#e8f4f8', '#9ac8d8')] });
     site.center = b.wp(0, 1, 0);
     site.entry = b.wp(h.dx, 0.2, 6.5);
-    // living room (x -6.5..1, z 0..5)
-    F.rug(b, -2.8, 2.4, 0, { w: 3, d: 2, color: 0x2e5fa0, c2: 0xe8c36a });
-    F.couchStatic(b, -2.8, 1.0, 0, { color: 0xc06a4a });
-    F.coffeeTable(b, -2.8, 2.4, 0);
-    F.tvStand(b, -2.8, 4.45, Math.PI);
-    lootSpot(site, b, 'tv', -2.6, FY + 0.5, 4.45, Math.PI);
-    F.floorLamp(b, -5.8, 0.6);
-    F.bookshelf(b, -6.2, 3.2, Math.PI / 2, { w: 1.2, h: 1.7 });
-    F.plant(b, 0.4, 4.4);
-    F.painting(b, -2.8, FY + 1.75, 0.08, 0, { art: 0 });
-    lootSpot(site, b, 'vase', -2.5, FY + 0.39, 2.3);
-    lootSpot(site, b, 'boombox', -5.9, FY, 4.2, Math.PI / 2);
-    F.ceilingLamp(b, -2.8, 2.5, FY + WALL_H, { kind: 'dome' });
-    // kitchen (x -6.5..1, z -5..0)
-    F.kitchen(b, -3.2, -4.55, 0, { len: 3.6, color: 0x8fc1b5 });
-    lootSpot(site, b, 'fridge', -5.85, FY, -4.5, 0);
-    lootSpot(site, b, 'microwave', -1.9, FY + 0.84, -4.6, 0);
-    F.table(b, -2.4, -1.8, 0, { w: 1.3, d: 0.85, cloth: 0xf2e8d0 });
-    F.chair(b, -2.9, -1.2, Math.PI, { color: 0xb5835a }); F.chair(b, -1.9, -1.2, Math.PI, { color: 0xb5835a }); F.chair(b, -2.9, -2.4, 0, { color: 0xb5835a }); F.chair(b, -1.9, -2.4, 0, { color: 0xb5835a });
-    lootSpot(site, b, 'cake', -2.4, FY + 0.66, -1.8);
-    F.ceilingLamp(b, -2.4, -1.8, FY + WALL_H, { kind: 'pendant', shade: 0xd63031 });
-    // bedroom (x 1..6.5, z 0..5)
-    F.bed(b, 4.6, 2.8, -Math.PI / 2, { color: 0x6a5acd, w: 1.4 });
-    F.nightstand(b, 5.95, 1.3, -Math.PI / 2);
-    F.dresser(b, 2.2, 4.6, Math.PI, { w: 1.2 });
-    lootSpot(site, b, 'jewelry', 2.2, FY + 0.88, 4.55, Math.PI);
-    lootSpot(site, b, 'teddy', 4.2, FY + 0.5, 3.2, -Math.PI / 2);
-    F.wardrobe(b, 1.75, 0.6, Math.PI / 2);
+    // Interior faces: outer walls x ±6.37 / z ±4.87, inner walls z ±0.07 and x 0.93 / 1.07.
+    // Kept clear: front door → arch (x -4.4..-3), the arch → back door, and both side doors.
+    // living room (x -6.4..0.9, z 0.1..4.9): TV on the left wall, sofa facing it
+    F.rug(b, -5.0, 3.75, Math.PI / 2, { w: 2.2, d: 1.7, color: 0x2e5fa0, c2: 0xe8c36a });
+    F.tvStand(b, -6.13, 3.85, Math.PI / 2);
+    lootSpot(site, b, 'tv', -6.1, FY + 0.5, 3.85, Math.PI / 2);
+    F.painting(b, -6.35, FY + 1.75, 3.85, Math.PI / 2, { art: 0, w: 0.8 });
+    F.couchStatic(b, -4.0, 3.85, -Math.PI / 2, { color: 0xc06a4a });
+    F.coffeeTable(b, -5.15, 3.85, Math.PI / 2);
+    lootSpot(site, b, 'vase', -5.15, FY + 0.39, 3.55);
+    F.couchStatic(b, -5.2, 1.7, -0.35, { color: 0x6a8a5a, w: 1.0 });
+    lootSpot(site, b, 'boombox', -6.0, FY, 2.65, Math.PI / 2);
+    F.bookshelf(b, -5.55, 0.25, 0, { w: 1.4, h: 1.7 });
+    F.floorLamp(b, -6.15, 0.75);
+    F.curtains(b, -4.9, 4.86, Math.PI, { color: 0xd8a040, y: FY });
+    F.curtains(b, -6.36, 2.5, Math.PI / 2, { color: 0xd8a040, y: FY });
+    F.coatRack(b, -1.55, 4.6, 0.3);
+    F.bookshelf(b, -0.55, 4.7, Math.PI, { w: 1.2, h: 1.2 });
+    F.plant(b, 0.55, 4.5);
+    F.dresser(b, -1.3, 0.32, 0, { w: 1.3, color: 0x6a4a3a });
+    F.tableLamp(b, -0.85, 0.3, 0, { y: FY + 0.88, color: 0xf6c8a0 });
+    F.painting(b, -1.4, FY + 1.6, 0.08, 0, { art: 2, w: 0.8 });
+    F.plant(b, 0.5, 0.45, 0, { s: 0.8 });
+    F.ceilingLamp(b, -3.0, 2.5, FY + WALL_H, { kind: 'dome' });
+    // kitchen (x -6.4..0.9, z -4.9..-0.1)
+    F.kitchen(b, -2.6, -4.59, 0, { len: 2.6, color: 0x8fc1b5, sink: false, stove: 0.45 });
+    F.kitchen(b, -0.2, -4.59, 0, { len: 2.2, color: 0x8fc1b5, noUpper: true, stove: false, sink: -0.4, deco: false });
+    lootSpot(site, b, 'microwave', -3.45, FY + 0.84, -4.62, 0);
+    lootSpot(site, b, 'fridge', -5.97, FY, -0.6, Math.PI / 2);
+    F.bookshelf(b, -6.2, -4.2, Math.PI / 2, { w: 1.0, h: 1.9, color: 0xe8e0d0, colors: [0xf6e58d, 0xffbe76, 0xbadc58, 0xd63031, 0xffffff] });
+    F.bin(b, -4.15, -4.6);
+    F.plant(b, -6.1, -2.5, 0, { s: 0.7 });
+    F.table(b, -1.7, -2.3, 0, { w: 1.3, d: 0.85, cloth: 0xf2e8d0 });
+    for (const x of [-2.0, -1.4]) { F.chair(b, x, -1.45, Math.PI, { color: 0xb5835a }); F.chair(b, x, -3.15, 0, { color: 0xb5835a }); }
+    lootSpot(site, b, 'cake', -1.7, FY + 0.66, -2.3);
+    F.ceilingLamp(b, -1.7, -2.3, FY + WALL_H, { kind: 'pendant', shade: 0xd63031 });
+    F.ceilingLamp(b, -4.6, -2.5, FY + WALL_H, { kind: 'dome', intensity: 4 });
+    // bedroom (x 1.1..6.4, z 0.1..4.9)
+    F.rug(b, 3.4, 2.5, 0, { w: 1.7, d: 2.2, color: 0x6a5acd, c2: 0xf0d8a0 });
+    F.bed(b, 5.42, 2.5, -Math.PI / 2, { color: 0x6a5acd, w: 1.4 });
+    lootSpot(site, b, 'teddy', 5.0, FY + 0.5, 2.5, -Math.PI / 2);
+    F.nightstand(b, 6.1, 1.25, -Math.PI / 2);
+    F.nightstand(b, 6.1, 3.75, -Math.PI / 2);
+    F.dresser(b, 2.2, 4.63, Math.PI, { w: 1.2 });
+    lootSpot(site, b, 'jewelry', 2.2, FY + 0.88, 4.6, Math.PI);
+    F.painting(b, 2.2, FY + 1.65, 4.86, Math.PI, { art: 4, w: 0.7 });
+    F.desk(b, 4.2, 4.52, Math.PI, { w: 1.1 });
+    F.chair(b, 4.2, 3.85, 0, { color: 0xf2efe8 });
+    F.wardrobe(b, 2.3, 0.35, 0);
+    F.plant(b, 3.6, 0.35, 0, { s: 0.9 });
+    F.curtains(b, 3.75, 4.86, Math.PI, { color: 0x9a8ad8, y: FY });
     F.ceilingLamp(b, 3.8, 2.5, FY + WALL_H, { kind: 'dome', intensity: 5 });
-    // bathroom (x 1..6.5, z -5..0)
-    F.bathtub(b, 5.6, -2.8, Math.PI / 2);
+    // bathroom (x 1.1..6.4, z -4.9..-0.1)
+    F.bathtub(b, 5.98, -2.7, Math.PI / 2);
+    lootSpot(site, b, 'duck', 6.0, FY + 0.5, -3.1);
     F.sinkMirror(b, 2.6, -4.6, 0);
     lootSpot(site, b, 'goldtoilet', 4.1, FY, -4.35, 0);
-    lootSpot(site, b, 'duck', 5.5, FY + 0.5, -3.3);
+    F.rug(b, 4.6, -2.6, Math.PI / 2, { w: 0.9, d: 0.6, color: 0x7ac8d8, c2: 0xffffff });
+    F.towelRail(b, 3.9, FY + 1.15, -0.08, Math.PI);
+    F.bin(b, 1.5, -4.55, { color: 0xf8f8f8 });
     F.ceilingLamp(b, 3.8, -2.5, FY + WALL_H, { kind: 'dome', intensity: 5, lightColor: 0xdff0ff });
     // yard
     lootSpot(site, b, 'gnome', -5.0, 0.02, 7.5, 0.4);
@@ -262,34 +291,58 @@ export function buildTown(phys, lm, scene) {
       papers: [M.paper('#e8e0f0', '#cfc0e0', 'diamond'), M.paper('#f8f0d8', '#e8d8b0', 'stripe'), M.paper('#1e2440', '#ff5fa8', 'clouds'), M.tileW('#f8e8f0', '#e8a8c8')], fBed: M.carpetBlue });
     site.center = b.wp(0, 1, 0);
     site.entry = b.wp(h.dx, 0.2, 6.5);
-    F.rug(b, -3, 2.5, 0, { w: 2.6, d: 1.8, color: 0x8a3a5a, c2: 0xf0c0a0 });
-    lootSpot(site, b, 'sofa2', -3, FY, 0.9, 0);
-    F.coffeeTable(b, -3, 2.5, 0, { color: 0x3a3a3a });
-    F.tvStand(b, -3, 4.45, Math.PI, { color: 0x2a2a2a });
-    lootSpot(site, b, 'tv', -2.8, FY + 0.5, 4.45, Math.PI);
-    lootSpot(site, b, 'guitar', -6.1, FY, 4.3, Math.PI / 2);
-    F.plant(b, -6.0, 0.6, 0, { s: 1.2 });
+    // living room: TV on the left wall, the blue sofa (loot) facing it; front door → arch kept clear
+    F.rug(b, -5.0, 3.75, Math.PI / 2, { w: 2.2, d: 1.7, color: 0x8a3a5a, c2: 0xf0c0a0 });
+    F.tvStand(b, -6.13, 3.85, Math.PI / 2, { color: 0x2a2a2a });
+    lootSpot(site, b, 'tv', -6.1, FY + 0.5, 3.85, Math.PI / 2);
+    F.painting(b, -6.35, FY + 1.75, 3.85, Math.PI / 2, { art: 3, w: 0.9 });
+    lootSpot(site, b, 'sofa2', -4.0, FY, 3.85, -Math.PI / 2);
+    F.coffeeTable(b, -5.15, 3.85, Math.PI / 2, { color: 0x3a3a3a });
+    F.beanBag(b, -5.3, 1.8, { color: 0xff5fa8 });
+    lootSpot(site, b, 'guitar', -6.05, FY, 0.6, Math.PI / 2);
+    F.bookshelf(b, -4.9, 0.25, 0, { w: 1.0, h: 0.9 });
+    F.curtains(b, -4.9, 4.86, Math.PI, { color: 0x2a6ab0, y: FY });
+    F.curtains(b, -6.36, 2.5, Math.PI / 2, { color: 0x2a6ab0, y: FY });
+    F.coatRack(b, -1.15, 4.6, 0.3, { coats: [0xd63031, 0x2a2a2a], hat: 0x2a6ab0 });
+    F.bookshelf(b, -0.2, 4.7, Math.PI, { w: 1.0, h: 1.6 });
+    F.plant(b, 0.55, 0.45, 0, { s: 1.2 });
+    F.dresser(b, -1.3, 0.32, 0, { w: 1.3, color: 0x3a3a3a });
+    F.tableLamp(b, -1.75, 0.3, 0, { y: FY + 0.88, color: 0xff9ae0 });
     F.ceilingLamp(b, -3, 2.5, FY + WALL_H, {});
-    F.painting(b, -6.48, FY + 1.6, 2.4, Math.PI / 2, { art: 3, w: 0.9 });
-    F.kitchen(b, -3.2, -4.55, 0, { len: 3.6, color: 0xe88a6a });
-    lootSpot(site, b, 'fridge', -5.85, FY, -4.5, 0);
-    F.table(b, -2.6, -1.8, 0, { round: true, w: 1.1, color: 0xf2efe8 });
-    F.chair(b, -3.3, -1.8, Math.PI / 2, { color: 0xd63031, metal: true }); F.chair(b, -1.9, -1.8, -Math.PI / 2, { color: 0xd63031, metal: true });
-    lootSpot(site, b, 'soda', -2.6, FY + 0.66, -1.8);
-    F.ceilingLamp(b, -2.6, -2, FY + WALL_H, { kind: 'pendant', shade: 0x2a6ab0 });
+    // kitchen
+    F.kitchen(b, -2.6, -4.59, 0, { len: 2.6, color: 0xe88a6a, sink: false, stove: 0.45 });
+    F.kitchen(b, -0.2, -4.59, 0, { len: 2.2, color: 0xe88a6a, noUpper: true, stove: false, sink: -0.4, deco: false });
+    lootSpot(site, b, 'fridge', -5.97, FY, -0.6, Math.PI / 2);
+    F.bookshelf(b, -6.2, -4.2, Math.PI / 2, { w: 1.0, h: 1.9, color: 0xf2efe8, colors: [0xf6e58d, 0xffbe76, 0xbadc58, 0xd63031, 0xffffff] });
+    F.bin(b, -4.15, -4.6, { color: 0xe88a6a });
+    F.table(b, -1.7, -2.3, 0, { round: true, w: 1.1, color: 0xf2efe8 });
+    F.chair(b, -2.5, -2.3, Math.PI / 2, { color: 0xd63031, metal: true }); F.chair(b, -0.9, -2.3, -Math.PI / 2, { color: 0xd63031, metal: true }); F.chair(b, -1.7, -1.5, Math.PI, { color: 0xd63031, metal: true });
+    lootSpot(site, b, 'soda', -1.7, FY + 0.66, -2.3);
+    F.ceilingLamp(b, -1.7, -2.3, FY + WALL_H, { kind: 'pendant', shade: 0x2a6ab0 });
+    F.ceilingLamp(b, -4.6, -2.5, FY + WALL_H, { kind: 'dome', intensity: 4 });
     // teen bedroom
-    F.bed(b, 5.2, 3.2, -Math.PI / 2, { color: 0xff5fa8, w: 1.0 });
-    F.desk(b, 2.4, 4.4, Math.PI, { w: 1.3 });
-    lootSpot(site, b, 'computer', 2.4, FY + 0.69, 4.4, Math.PI);
-    lootSpot(site, b, 'lavalamp', 5.9, FY, 1.0);
-    lootSpot(site, b, 'neon', 4.0, FY + 0.02, 0.4, 0);
-    lootSpot(site, b, 'records', 1.8, FY, 0.6, Math.PI / 2);
-    F.poster(b, (x, w, h) => { x.fillStyle = '#1a1a2a'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff5fa8'; x.font = '900 46px sans-serif'; x.textAlign = 'center'; x.fillText('RAD', w / 2, 70); x.fillStyle = '#5fe0ff'; x.beginPath(); x.moveTo(30, 300); x.lineTo(w / 2, 120); x.lineTo(w - 30, 300); x.fill(); }, 6.48, FY + 1.6, 3.2, -Math.PI / 2);
+    F.rug(b, 3.4, 2.4, 0, { w: 1.6, d: 2.0, color: 0x1e2440, c2: 0xff5fa8 });
+    F.bed(b, 5.42, 2.5, -Math.PI / 2, { color: 0xff5fa8, w: 1.0 });
+    F.nightstand(b, 6.1, 1.4, -Math.PI / 2, { lamp: false, wood: 0x3a3a3a });
+    lootSpot(site, b, 'lavalamp', 6.1, FY + 0.54, 1.4);
+    F.desk(b, 2.4, 4.52, Math.PI, { w: 1.3, color: 0x3a3a3a });
+    lootSpot(site, b, 'computer', 2.4, FY + 0.69, 4.5, Math.PI);
+    F.chair(b, 2.4, 3.8, 0, { color: 0xff5fa8, metal: true });
+    F.dresser(b, 4.0, 0.32, 0, { w: 1.1, color: 0x3a3a3a });
+    lootSpot(site, b, 'neon', 4.0, FY + 0.88, 0.32, 0);
+    lootSpot(site, b, 'records', 1.8, FY, 0.55, Math.PI / 2);
+    F.beanBag(b, 4.2, 3.6, { color: 0x5fe0ff });
+    F.poster(b, (x, w, h) => { x.fillStyle = '#1a1a2a'; x.fillRect(0, 0, w, h); x.fillStyle = '#ff5fa8'; x.font = '900 46px sans-serif'; x.textAlign = 'center'; x.fillText('RAD', w / 2, 70); x.fillStyle = '#5fe0ff'; x.beginPath(); x.moveTo(30, 300); x.lineTo(w / 2, 120); x.lineTo(w - 30, 300); x.fill(); }, 6.36, FY + 1.6, 4.1, -Math.PI / 2);
+    F.poster(b, (x, w, h) => { x.fillStyle = '#ffd35f'; x.fillRect(0, 0, w, h); x.fillStyle = '#1a1a2a'; x.font = '900 40px sans-serif'; x.textAlign = 'center'; x.fillText('SKATE', w / 2, 60); x.fillText('OR DIE', w / 2, 340); x.fillStyle = '#e84393'; x.fillRect(40, 160, w - 80, 30); for (const cx of [70, w - 70]) { x.beginPath(); x.arc(cx, 210, 22, 0, 7); x.fill(); } }, 1.08, FY + 1.55, 3.6, Math.PI / 2);
+    F.curtains(b, 3.75, 4.86, Math.PI, { color: 0x5fe0ff, y: FY });
     F.ceilingLamp(b, 3.8, 2.5, FY + WALL_H, { lightColor: 0xff9ae0, intensity: 5 });
-    F.bathtub(b, 5.6, -2.8, Math.PI / 2);
+    // bathroom
+    F.bathtub(b, 5.98, -2.7, Math.PI / 2);
+    lootSpot(site, b, 'duck', 6.0, FY + 0.5, -3.1);
     F.sinkMirror(b, 2.6, -4.6, 0, { color: 0xf8c8d8 });
     lootSpot(site, b, 'toilet', 4.1, FY, -4.35, 0);
-    lootSpot(site, b, 'duck', 2.0, FY, -1.0);
+    F.rug(b, 4.6, -2.6, Math.PI / 2, { w: 0.9, d: 0.6, color: 0xe8a8c8, c2: 0xffffff });
+    F.towelRail(b, 3.9, FY + 1.15, -0.08, Math.PI, { color: 0xff9ae0 });
     F.ceilingLamp(b, 3.8, -2.5, FY + WALL_H, { intensity: 5, lightColor: 0xdff0ff });
     lootSpot(site, b, 'gnome', -4.2, 0.02, 7.2, 0.4);
     lootSpot(site, b, 'cactus', 4.4, 0.02, 6.8, 0);
@@ -311,38 +364,58 @@ export function buildTown(phys, lm, scene) {
       papers: [M.paper('#e8d8c0', '#c8a888', 'flower'), M.paper('#f0e8c8', '#e0c898', 'dots'), M.paper('#d8c8e0', '#b8a0c8', 'flower'), M.tileW('#f0f0e0', '#c8d8a8')], fLiv: M.carpetGreen, fBed: M.carpetGreen });
     site.center = b.wp(0, 1, 0);
     site.entry = b.wp(h.dx, 0.2, 6);
-    // living: granny's armchair facing tv
-    F.rug(b, -2.6, 2.2, 0, { w: 2.6, d: 1.8, color: 0x7a3a2a, c2: 0xd8b080 });
-    site.granny = { p: b.wp(-2.6, FY, 1.0), ry: b.RY + 0, chair: true };
-    F.couchStatic(b, -2.6, 0.65, 0, { color: 0x8a6a9a, w: 1.0 });
-    F.tvStand(b, -2.6, 4.0, Math.PI, { color: 0x6a4a2a });
-    lootSpot(site, b, 'tv', -2.4, FY + 0.5, 4.0, Math.PI);
-    lootSpot(site, b, 'clock', -5.1, FY, 3.7, Math.PI / 2);
-    F.table(b, -4.9, 1.2, 0, { round: true, w: 0.6, h: 0.6, color: 0x6a4a2a, cloth: 0xf8f0f0 });
-    lootSpot(site, b, 'phone', -4.9, FY + 0.6, 1.2, 0.5);
-    lootSpot(site, b, 'globe', -0.4, FY, 3.9);
-    F.tableLamp(b, -4.9, 1.45, 0, { y: FY + 0.6, color: 0xf0c0d0 });
-    F.painting(b, -2.6, FY + 1.75, 0.08, 0, { art: 1 });
+    // Interior faces: x ±5.37 / z ±4.37, inner walls z ±0.07 and x 0.43 / 0.57.
+    // living (x -5.4..0.4, z 0.1..4.4): granny's armchair facing the TV on the left wall
+    F.rug(b, -4.4, 3.4, Math.PI / 2, { w: 2.0, d: 1.6, color: 0x7a3a2a, c2: 0xd8b080 });
+    F.tvStand(b, -5.14, 3.5, Math.PI / 2, { color: 0x6a4a2a });
+    lootSpot(site, b, 'tv', -5.1, FY + 0.5, 3.5, Math.PI / 2);
+    F.painting(b, -5.35, FY + 1.75, 3.5, Math.PI / 2, { art: 1 });
+    F.couchStatic(b, -3.75, 3.5, -Math.PI / 2, { color: 0x8a6a9a, w: 1.0 });
+    site.granny = { p: b.wp(-4.1, FY, 3.5), ry: b.RY - Math.PI / 2, chair: true };
+    F.table(b, -3.8, 2.4, 0, { round: true, w: 0.6, h: 0.6, color: 0x6a4a2a, cloth: 0xf8f0f0 });
+    F.tableLamp(b, -3.85, 2.55, 0, { y: FY + 0.6, color: 0xf0c0d0 });
+    lootSpot(site, b, 'phone', -3.7, FY + 0.6, 2.25, 0.5);
+    lootSpot(site, b, 'clock', -4.9, FY, 0.3, 0);
+    F.floorLamp(b, -5.05, 1.2, 0, { color: 0xf0c0d0 });
+    F.bookshelf(b, -0.55, 4.2, Math.PI, { w: 1.2, h: 1.9, color: 0x6a4a2a, colors: [0xffffff, 0xd8e8f8, 0xf8d8e8, 0xe8c36a] });
+    lootSpot(site, b, 'globe', -0.2, FY, 3.25);
+    F.dresser(b, -0.9, 0.32, 0, { w: 1.0, color: 0x6a4a2a });
+    F.tableLamp(b, -0.6, 0.3, 0, { y: FY + 0.88, color: 0xf0c0d0 });
+    F.painting(b, -0.9, FY + 1.6, 0.08, 0, { art: 4, w: 0.6, h: 0.45 });
+    F.coatRack(b, -1.2, 4.1, 0.3, { coats: [0xc87ab0, 0x6a8a5a], hat: 0xe8a0c8 });
+    F.curtains(b, -3.9, 4.36, Math.PI, { color: 0xe8a0b8, y: FY });
+    F.curtains(b, -5.36, 2.25, Math.PI / 2, { color: 0xe8a0b8, y: FY });
     F.ceilingLamp(b, -2.6, 2.2, FY + WALL_H, { intensity: 4, lightColor: 0xffc890 });
-    // kitchen
-    F.kitchen(b, -2.6, -4.05, 0, { len: 3.4, color: 0xc8d8a8, top: 0xf8f0e8 });
-    F.table(b, -2.6, -1.7, 0, { w: 1.1, d: 0.8, cloth: 0xd8a8b8 });
-    F.chair(b, -3.0, -1.1, Math.PI); F.chair(b, -2.2, -2.3, 0);
-    lootSpot(site, b, 'piggy', -2.6, FY + 0.66, -1.7);
-    lootSpot(site, b, 'cake', -1.6, FY + 0.84, -4.1);
-    F.ceilingLamp(b, -2.6, -1.8, FY + WALL_H, { kind: 'pendant', shade: 0x8aa860, intensity: 4 });
-    // bedroom
-    F.bed(b, 3.6, 2.6, -Math.PI / 2, { color: 0xe8a0b8, w: 1.2, wood: 0x6a4a2a });
-    F.nightstand(b, 5.0, 1.1, -Math.PI / 2, { wood: 0x6a4a2a });
-    F.dresser(b, 2.0, 4.1, Math.PI, { color: 0x6a4a2a });
-    lootSpot(site, b, 'jewelry', 2.0, FY + 0.88, 4.05, Math.PI);
-    lootSpot(site, b, 'bust', 1.2, FY, 1.0, 0.5);
-    lootSpot(site, b, 'vase', 4.9, FY + 0.54, 4.2);
+    // kitchen (x -5.4..0.4, z -4.4..-0.1)
+    F.kitchen(b, -2.5, -4.09, 0, { len: 1.4, color: 0xc8d8a8, top: 0xf8f0e8, sink: false, stove: 0, deco: false });
+    F.kitchen(b, -0.7, -4.09, 0, { len: 2.2, color: 0xc8d8a8, top: 0xf8f0e8, noUpper: true, stove: false, sink: -0.4 });
+    lootSpot(site, b, 'cake', 0.05, FY + 0.84, -4.1);
+    lootSpot(site, b, 'fridge', -4.97, FY, -0.55, Math.PI / 2);
+    F.bookshelf(b, -5.2, -3.7, Math.PI / 2, { w: 1.0, h: 1.9, color: 0xf8f0e8, colors: [0xf6e58d, 0xffbe76, 0xbadc58, 0xd8a8b8] });
+    F.table(b, -1.5, -2.1, 0, { w: 1.1, d: 0.8, cloth: 0xd8a8b8 });
+    F.chair(b, -1.5, -1.3, Math.PI); F.chair(b, -2.3, -2.1, Math.PI / 2);
+    lootSpot(site, b, 'piggy', -1.5, FY + 0.66, -2.1);
+    F.ceilingLamp(b, -1.5, -2.1, FY + WALL_H, { kind: 'pendant', shade: 0x8aa860, intensity: 4 });
+    // bedroom (x 0.6..5.4, z 0.1..4.4)
+    F.rug(b, 2.4, 2.25, 0, { w: 1.6, d: 2.0, color: 0xe8a0b8, c2: 0xf8f0e0 });
+    F.bed(b, 4.43, 2.25, -Math.PI / 2, { color: 0xe8a0b8, w: 1.2, wood: 0x6a4a2a });
+    F.nightstand(b, 5.1, 1.2, -Math.PI / 2, { wood: 0x6a4a2a });
+    F.nightstand(b, 5.1, 3.3, -Math.PI / 2, { wood: 0x6a4a2a, lamp: false });
+    lootSpot(site, b, 'vase', 5.1, FY + 0.54, 3.3);
+    F.dresser(b, 1.8, 4.13, Math.PI, { color: 0x6a4a2a });
+    lootSpot(site, b, 'jewelry', 1.8, FY + 0.88, 4.1, Math.PI);
+    F.pedestal(b, 1.1, 0.45, 0);
+    lootSpot(site, b, 'bust', 1.1, FY + 0.9, 0.45, 0.5);
+    F.wardrobe(b, 2.9, 0.35, 0, { color: 0x6a4a2a });
+    F.chair(b, 4.5, 3.9, -2.4, { color: 0x6a4a2a, seat: 0xe8a0b8 });
+    F.curtains(b, 3.0, 4.36, Math.PI, { color: 0xc8d8a8, y: FY });
     F.ceilingLamp(b, 3, 2.3, FY + WALL_H, { intensity: 4 });
     // bathroom
-    F.bathtub(b, 4.6, -2.4, Math.PI / 2);
+    F.bathtub(b, 5.0, -2.2, Math.PI / 2);
     F.sinkMirror(b, 1.6, -4.1, 0, { frame: 0xc8a0b0 });
     lootSpot(site, b, 'toilet', 3.2, FY, -3.85, 0);
+    F.rug(b, 3.6, -2.2, Math.PI / 2, { w: 0.9, d: 0.6, color: 0xc8d8a8, c2: 0xffffff });
+    F.towelRail(b, 3.0, FY + 1.15, -0.08, Math.PI, { color: 0xe8a0b8 });
     F.ceilingLamp(b, 2.8, -2.3, FY + WALL_H, { intensity: 4 });
     lootSpot(site, b, 'gnome', -3.8, 0.02, 6.5, 0.2);
     lootSpot(site, b, 'gnome', 3.6, 0.02, 6.2, -0.4);
@@ -360,5 +433,5 @@ export function buildTown(phys, lm, scene) {
   buildShops({ phys, M, sites, finish, Builder });
 
   // global sign: the mansion glows on the hill as the long-term goal (seen from everywhere)
-  return { sites, chunks, doors: allDoors, glass: allGlass, M };
+  return { sites, chunks, doors: allDoors, glass: allGlass, openings: allOpenings, M };
 }

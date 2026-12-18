@@ -91,6 +91,7 @@ export class Player {
     if (jump && a.grounded) this.jumpQ = 0;
     const heldCol = this.held?.col;
     a.step(dt, wish, { jump, pred: heldCol ? (c) => c.handle !== heldCol.handle : undefined, accel: this.held ? 26 : 40 });
+    if (canMove && wish.lengthSq() > 0.25 && g.doors.bumpOpen(a.pos, wish)) g.audio?.door(true);
     if (a.landed) { this.land = Math.min(1, a.landed / 14); a.landed = 0; g.audio?.land(); }
     if (g.mode === 'foot') a.yaw = this.yaw + Math.PI;
     if (this.held) this.carryFixed(dt);
@@ -243,7 +244,8 @@ export class Player {
       const it = this.held;
       if (it?.alive) {
         const ratio = it.mass / this.strength();
-        prompt = { key: 'LMB', text: 'Drop', key2: 'RMB', text2: 'Throw', sub: ratio > 1 ? 'Heavy! Dragging...' : null };
+        const over = g.truck?.inBed(g.loot.centerPos(it));
+        prompt = { key: 'LMB', text: over ? 'Drop in truck' : 'Drop', key2: 'RMB', text2: 'Throw', sub: ratio > 1 ? 'Heavy! Dragging...' : over ? '✓ Over the truck bed' : null };
       }
     } else if (aim) {
       if (aim.type === 'loot') {

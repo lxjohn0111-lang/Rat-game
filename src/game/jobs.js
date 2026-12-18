@@ -11,6 +11,7 @@ const DMULT = { suburbs: 1, main: 1.7, uptown: 2.6, mansion: 3 };
 const SKIP_TAGS = new Set(['delivery', 'boss', 'heavy', 'round', 'soft', 'pink', 'snack', 'drink', 'office', 'fashion']);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const _v = new THREE.Vector3();
+const DROP = () => (isTouch() ? '<span class="key m">DROP</span>' : K('LMB'));
 
 export class Jobs {
   constructor(game) {
@@ -263,24 +264,31 @@ export class Jobs {
       this.ringT -= dt;
       const ph = this.site('garage').phone;
       if (this.ringT <= 0) { this.ringT = 3.2; if (g.crew.current && g.crew.current.actor.pos.distanceTo(ph) < 45) g.audio.phone(); }
-      if (g.mode === 'foot' || g.mode === 'drive') g.hud.waypoint('phone', ph.clone().setY(ph.y + 0.6), '📞', 'The Don is calling', 'home');
+      if (g.mode === 'foot' || g.mode === 'drive') {
+        g.hud.waypoint('phone', ph.clone().setY(ph.y + 0.6), '📞', 'The Don is calling', 'home');
+        g.hud.next(g.mode === 'drive' ? 'The Don is calling! Drive to the <b>Hideout</b> and answer the 📞 phone' : `The Don is calling! Answer the 📞 <b>pay phone</b> ${K('E')}`);
+      }
     }
+    if (!j) this.bedGlow(0);
     if (!j) { g.hud.setObjective(this.freeObjective()); return; }
     this.scanT -= dt;
     if (this.scanT <= 0) {
       this.scanT = 0.25;
       let tv = 0, hv = 0;
-      const t = g.truck, home = this.truckHome();
+      const t = g.truck, home = this.truckHome(), loadedNow = [];
       for (const it of g.loot.items) {
         if (!it.alive) continue;
         const p = g.loot.centerPos(it);
+        const was = it.inTruck;
         it.inTruck = !it.held && t.inBed(p);
+        if (it.inTruck && !was && !home && g.loot.t - it.born > 0.5) loadedNow.push(it);
         if (it.id === 'crate') continue;
         const w = g.loot.worth(it);
         if (it.inTruck && !home) tv += w;
         else if (!it.held && (this.inDropZone(p) || (home && it.inTruck))) hv += w;
       }
       this.haul.truck = tv; this.haul.home = hv;
+      if (loadedNow.length && j.type !== 'deliver') this.onLoaded(loadedNow);
       if (j.type === 'deliver') this.deliveryCheck();
     }
     const site = this.site(j.siteId);
@@ -290,27 +298,9 @@ export class Jobs {
     if (j.mindT && g.time > j.mindT && j.type === 'steal') { j.mindT = 0; this.mindChange(); }
     // objective card
     g.hud.setObjective(this.objective());
-    // waypoints
-    if (g.mode === 'foot' || g.mode === 'drive') {
-      const loaded = this.haul.truck > 0 || (j.type === 'tutorial' && j.loaded);
-      if (j.type === 'deliver') {
-        const left = j.crates.filter((c) => c.alive).length;
-        if (left) g.hud.waypoint('zone', j.zone.clone().setY(1.5), '📦', site.name, '');
-        else g.hud.waypoint('home', this.site('garage').phone.clone(), '📞', 'Call the Don', 'home');
-      } else if (!j.arrived) g.hud.waypoint('site', site.center.clone().setY(2.5), j.type === 'takeover' ? '👑' : '🎯', site.name, '');
-      else if (loaded && !this.truckHome()) g.hud.waypoint('home', this.site('garage').center.clone().setY(2), '🏠', 'Hideout', 'home');
-      else if (this.haul.home > 0) g.hud.waypoint('home', this.site('garage').phone.clone(), '📞', 'Cash in', 'home');
-      // wanted items nearby
-      if (j.arrived && g.mode === 'foot' && cur) {
-        for (const it of g.loot.items) {
-          if (!it.alive || it.inTruck || it.held || !(this.isWanted(it) || it.objective) || it.id === 'crate') continue;
-          const p = g.loot.centerPos(it);
-          const eye = new THREE.Vector3(cur.actor.pos.x, cur.actor.pos.y + cur.actor.eye, cur.actor.pos.z);
-          const dd = p.distanceTo(eye);
-          if (dd < 14 && !this.counted(it) && (dd < 4 || g.phys.los(eye, p))) g.hud.marker('want' + it.col.handle, p.setY(p.y + it.size.y * 0.5 + 0.35), '★', 'star');
-        }
-      }
-    }
+    // waypoints + the NEXT line
+    if (g.mode === 'foot' || g.mode === 'drive') this.guide(j, site, cur);
+    else this.bedGlow(0);
     // tutorial progress toasts
     if (j.type === 'tutorial') {
       const steps = this.tutorialSteps();
@@ -323,6 +313,124 @@ export class Jobs {
         if (idx === 5) g.hud.toast('Now use the 📞 pay phone at the back wall to cash in!', 'good', 4);
       }
     }
+  }
+  // loot just landed in the truck bed
+  onLoaded(items) {
+    const g = this.g, j = this.job;
+    const w = items.reduce((a, it) => a + g.loot.worth(it), 0);
+    for (const it of items) g.fx.sparkle(g.loot.centerPos(it), 0x8dff6a, 12);
+    g.audio.ui?.('open');
+    if (!j.loadedOnce) {
+      j.loadedOnce = true;
+      g.hud.toast(`🚚 In the truck! +${fmt(w)} — grab more, or drive it to the Hideout`, 'good', 4.5);
+    } else if (g.time - (this.loadToastT ?? -9) > 1.5) g.hud.toast(`🚚 +${fmt(w)} loaded`, 'good', 2);
+    this.loadToastT = g.time;
+  }
+  // glowing outline + floor plate on the truck bed while carrying something (k: 0 hidden, 1 shown, 2 the held item is over it)
+  bedGlow(k) {
+    const g = this.g, t = g.truck;
+    if (!this.glow) {
+      if (!k || !t) return;
+      const grp = new THREE.Group();
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x6aff8a, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x9dffb0, transparent: true, opacity: 0.9, depthWrite: false }));
+      plate.renderOrder = 3; edges.renderOrder = 3;
+      grp.add(plate, edges);
+      g.scene.add(grp);
+      this.glow = { grp, plate, edges };
+    }
+    const G = this.glow;
+    G.grp.visible = !!k && !!t;
+    if (!G.grp.visible) return;
+    const [sx, sy, sz] = t.bedSize();
+    t.bedCenter(G.grp.position, 0.03);
+    t.quat(G.grp.quaternion);
+    G.plate.scale.set(sx, 1, sz);
+    G.edges.scale.set(sx, sy, sz); G.edges.position.y = sy / 2;
+    const pulse = 0.5 + 0.5 * Math.sin(g.time * 6);
+    G.plate.material.opacity = k === 2 ? 0.55 + 0.25 * pulse : 0.25 + 0.2 * pulse;
+    G.edges.material.color.setHex(k === 2 ? 0xffffff : 0x9dffb0);
+  }
+  // where to go and what to do next: waypoints, the NEXT line and the truck-bed glow
+  guide(j, site, cur) {
+    const g = this.g, foot = g.mode === 'foot', t = g.truck;
+    const garage = this.site('garage'), phone = garage.phone;
+    const held = foot && g.player.held?.alive ? g.player.held : null;
+    const home = this.truckHome();
+    const me = cur ? (foot ? cur.actor.pos : t.pos()) : null;
+    const truckD = t && me ? t.pos().distanceTo(me) : 0;
+    const siteD = me ? me.distanceTo(site.center) : 0;
+    const bed = t ? t.bedCenter(new THREE.Vector3(), 0.9) : null;
+    const W = (k, p, icon, label, cls = '') => p && g.hud.waypoint(k, p, icon, label, cls);
+    const truckWP = (label) => foot && W('truck', bed, '🚚', label, 'truck');
+    const homeWP = () => W('home', garage.center.clone().setY(2), '🏠', 'Hideout', 'home');
+    const phoneWP = (label = 'Cash in') => W('home', phone.clone(), '📞', label, 'home');
+    let next = null, glow = 0;
+    const carry = () => {
+      // holding loot: it goes in the truck
+      if (home && siteD > site.radius + 10) { next = `Drop it in the <b>truck bed</b> or on the 📦 garage floor ${DROP()}`; return; }
+      const over = t && t.inBed(g.loot.centerPos(held));
+      glow = over ? 2 : 1;
+      if (over) next = `Let go — it lands in the truck! ${DROP()}`;
+      else {
+        truckWP('Load it here');
+        const heavy = held.mass > g.crew.carryStrength(cur, held);
+        next = heavy ? `Heavy! Drag it to the <b>TRUCK</b> 🚚 — or switch ${K('TAB')} to someone stronger` : `Carry it to the <b>TRUCK</b> 🚚 and drop it in the back`;
+      }
+    };
+    if (j.type === 'deliver') {
+      const left = j.crates.filter((c) => c.alive), nearZone = me && Math.hypot(me.x - j.zone.x, me.z - j.zone.z) < 30;
+      if (!left.length) { phoneWP('Call the Don'); next = foot ? `Done! Call the Don at the 📞 <b>Hideout phone</b>` : 'Done! Drive back to the <b>Hideout</b> 🏠'; }
+      else if (held) {
+        if (nearZone) { W('zone', j.zone.clone().setY(1.5), '📦', 'Drop zone'); next = 'Drop the crate in the <b>green zone</b> 📦'; }
+        else { const over = t && t.inBed(g.loot.centerPos(held)); glow = over ? 2 : 1; if (!over) truckWP('Load it here'); next = over ? `Let go — it lands in the truck! ${DROP()}` : 'Put the crate in the <b>TRUCK</b> 🚚'; }
+      } else if (nearZone) { W('zone', j.zone.clone().setY(1.5), '📦', site.name); next = foot ? 'Unload the crates into the <b>green zone</b> 📦' : `Park here and hop out ${K('E')} — unload the crates into the green zone`; }
+      else if (left.some((c) => !c.inTruck)) { truckWP('Load'); next = 'Load the <b>crates</b> into the truck 🚚 (careful, fragile!)'; }
+      else { W('zone', j.zone.clone().setY(1.5), '📦', site.name); if (foot) truckWP('Drive'); next = foot ? `Get in the truck ${K('E')} and drive to the <b>drop zone</b> 📦` : 'Drive to the <b>drop zone</b> 📦'; }
+    } else if (j.type === 'tutorial') {
+      const steps = this.tutorialSteps(), idx = steps.findIndex((x) => x.cur);
+      const toilet = g.loot.items.find((it) => it.id === 'goldtoilet' && it.alive), door = g.doors.byId['blue:front'];
+      if (held && idx === 2) next = isTouch() ? 'Too heavy for Tina! <b>Tap Gus\'s face</b> to play as Gus — he\'s the muscle' : `Too heavy for Tina! Press ${K('TAB')} to switch to <b>Gus</b> — he's the muscle`;
+      else if (held) carry();
+      else if (!foot && idx < 4) next = `Hop out of the truck ${K('E')} — the job is in the <b>Blue House</b>`;
+      else if (idx === 0) { if (door) W('door', door.center.clone().setY(door.center.y + 1.1), '🔒', 'Pick the lock'); next = `Go to the red front door and <b>pick the lock</b> — hold ${K('E')}`; }
+      else if (idx === 1) { if (toilet) W('item', g.loot.centerPos(toilet).setY(g.loot.centerPos(toilet).y + 1.0), '🚽', 'Golden Toilet', 'item'); next = 'Find the <b>Golden Toilet</b> — it\'s in the bathroom'; }
+      else if (idx === 2) next = isTouch() ? 'Too heavy for Tina! <b>Tap Gus\'s face</b> to play as Gus — he\'s the muscle' : `Too heavy for Tina! Press ${K('TAB')} to switch to <b>Gus</b> — he's the muscle`;
+      else if (idx === 3) { if (toilet) W('item', g.loot.centerPos(toilet).setY(g.loot.centerPos(toilet).y + 1.0), '🚽', 'Grab it', 'item'); truckWP('Truck'); next = `Grab the toilet ${K('LMB')} and carry it to the <b>TRUCK</b> 🚚`; }
+      else if (idx === 4) { if (foot) { truckWP('Drive'); next = `Look at the truck and press ${K('E')} to <b>drive</b> it home`; } else { homeWP(); next = 'Drive to the <b>Hideout</b> 🏠 — follow the green pin'; } }
+      else { phoneWP(); next = foot ? `Walk to the 📞 <b>pay phone</b> at the back wall and press ${K('E')}` : `You're home! Hop out ${K('E')} and use the 📞 pay phone`; }
+    } else {
+      const what = j.type === 'takeover' ? 'the <b>Golden Throne</b> 👑' : j.wantedText;
+      const loaded = this.haul.truck > 0;
+      if (held) carry();
+      else if (!j.arrived) {
+        W('site', site.center.clone().setY(2.5), j.type === 'takeover' ? '👑' : '🎯', site.name);
+        if (foot && truckD < 70 && siteD > 45) { truckWP('Drive'); next = `Get in the <b>truck</b> 🚚 ${K('E')} and drive to <b>${site.name}</b>`; }
+        else next = foot ? `Go to <b>${site.name}</b> 🎯` : `Drive to <b>${site.name}</b> 🎯`;
+      } else if (home && this.haul.home > 0) { phoneWP(); next = foot ? `Call the Don at the 📞 <b>pay phone</b> to cash in ${K('E')}` : `You're home! Hop out ${K('E')} and call the Don 📞`; }
+      else if (loaded && !home) {
+        homeWP();
+        if (foot) { truckWP('Drive home'); next = `Steal more ★ — or hop in the truck ${K('E')} and drive to the <b>Hideout</b> 🏠`; }
+        else next = 'Drive to the <b>Hideout</b> 🏠';
+      } else if (this.haul.home > 0) { phoneWP(); next = `Call the Don at the 📞 <b>pay phone</b> to cash in`; }
+      else if (!foot) next = `Park and hop out ${K('E')} — then sneak in and steal ${what}`;
+      else {
+        next = `Get inside and steal ${what} — look for the ★`;
+        if (site.entry && me.distanceTo(site.center) > 7) W('site', site.entry.clone().setY(site.entry.y + 2.2), '🎯', 'Way in');
+      }
+      // wanted items nearby
+      if (foot && cur) {
+        for (const it of g.loot.items) {
+          if (!it.alive || it.inTruck || it.held || !(this.isWanted(it) || it.objective) || it.id === 'crate') continue;
+          const p = g.loot.centerPos(it);
+          const eye = new THREE.Vector3(cur.actor.pos.x, cur.actor.pos.y + cur.actor.eye, cur.actor.pos.z);
+          const dd = p.distanceTo(eye);
+          if (dd < 14 && !this.counted(it) && (dd < 4 || g.phys.los(eye, p))) g.hud.marker('want' + it.col.handle, p.setY(p.y + it.size.y * 0.5 + 0.35), '★', 'star');
+        }
+      }
+    }
+    this.bedGlow(glow);
+    g.hud.next(next);
   }
   freeObjective() {
     const st = this.st;

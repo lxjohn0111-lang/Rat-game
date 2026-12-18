@@ -610,6 +610,7 @@ class Game {
 
 const game = new Game();
 window.__game = game;
+if (import.meta.env.DEV) window.__THREE = THREE; // dev tools (floor plans)
 game.boot().catch((e) => {
   console.error(e);
   const t = document.querySelector('#load .tip');

@@ -41,6 +41,7 @@ export class Builder {
     this.marks = {}; // named points
     this.extra = []; // separate objects (signs etc.)
     this.floors = []; // world-space floor slabs, for placing furniture on top
+    this.openings = []; // walk-through openings (doorways), for layout checks
   }
   get M() { return this.stack[this.stack.length - 1]; }
   get RY() { return this.rots[this.rots.length - 1]; }
@@ -114,7 +115,10 @@ export class Builder {
       const w = this.wp(x, y, z);
       const r = Math.max(rt, rb);
       if (o.rx || o.rz) this.col(x, y, z, r, h / 2, r, o.ry || 0);
-      else this.colliders.push(this.phys.addStaticCyl(w.x, w.y, w.z, h / 2, r, o.data));
+      else {
+        this.colliders.push(this.phys.addStaticCyl(w.x, w.y, w.z, h / 2, r, o.data));
+        if (this._furn > 0) (this.furnCols ||= []).push({ p: w, hx: r, hy: h / 2, hz: r, ry: 0 });
+      }
     }
     return g;
   }
@@ -157,6 +161,7 @@ export class Builder {
     const w = this.wp(x, y, z);
     const c = this.phys.addStaticBox(w.x, w.y, w.z, hx, hy, hz, this.RY + ry, data, group);
     this.colliders.push(c);
+    if (this._furn > 0) (this.furnCols ||= []).push({ p: w, hx, hy, hz, ry: this.RY + ry });
     return c;
   }
   light(x, y, z, color, intensity, dist, opts = {}) {
@@ -195,7 +200,10 @@ export class Builder {
     // trims for openings
     for (const op of sorted) {
       if (op.kind === 'window') this.windowAt(axis, f, op.at, y0 + op.y, op.w, op.h, t, op);
-      else if (op.kind === 'door') this.doorFrame(axis, f, op.at, y0 + op.y, op.w, op.h, t, op);
+      else if (op.kind === 'door') {
+        this.doorFrame(axis, f, op.at, y0 + op.y, op.w, op.h, t, op);
+        if (op.y < 0.3) this.openings.push({ p: axis === 'x' ? this.wp(op.at, y0 + op.y, f) : this.wp(f, y0 + op.y, op.at), ry: this.RY + (axis === 'x' ? 0 : Math.PI / 2), w: op.w, t, id: op.id ?? null, door: op.door !== false, hu: axis === 'x' ? -1 : 1 });
+      }
     }
   }
   windowAt(axis, f, at, y, w, h, t, op = {}) {
@@ -322,7 +330,39 @@ export class Builder {
   }
 
   // ---------- finalize ----------
+  // warn when furniture or loot stands in front of a doorway (1.1 m deep on both sides)
+  checkLayout() {
+    const BIG = { sofa2: 0.9, fridge: 0.5, arcade: 0.55, tv: 0.4, goldtoilet: 0.4, toilet: 0.4, bigchair: 0.8, clock: 0.35, vhscrate: 0.4, guitar: 0.35, bust: 0.3 };
+    const issues = [];
+    for (const o of this.openings) {
+      const n = [Math.sin(o.ry), Math.cos(o.ry)], tg = [Math.cos(o.ry), -Math.sin(o.ry)];
+      // the walk-through zone, plus (for hinged doors) the strip just past the hinge that the door sweeps when it opens ~100°
+      const zones = [[-o.w / 2 + 0.05, o.w / 2 - 0.05, 0.12, 1.15]];
+      if (o.door) { const h = (o.hu * o.w) / 2; zones.push([Math.min(h - o.hu * 0.02, h + o.hu * 0.25), Math.max(h - o.hu * 0.02, h + o.hu * 0.25), 0.4, o.w + 0.1]); }
+      for (const side of [1, -1]) for (const [u0, u1, v0, v1] of zones) {
+        const frame = (x, z) => { const dx = x - o.p.x, dz = z - o.p.z; return [dx * tg[0] + dz * tg[1], side * (dx * n[0] + dz * n[1])]; };
+        for (const c of this.furnCols ?? []) {
+          if (c.p.y - c.hy > o.p.y + 1.6 || c.p.y + c.hy < o.p.y + 0.08) continue;
+          const cs = Math.cos(c.ry), sn = Math.sin(c.ry);
+          let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+          for (const [ex, ez] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            const lx = ex * c.hx, lz = ez * c.hz;
+            const [u, v] = frame(c.p.x + lx * cs + lz * sn, c.p.z - lx * sn + lz * cs);
+            a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v);
+          }
+          if (a1 > u0 && a0 < u1 && b1 > v0 && b0 < v1) issues.push(`furniture at (${c.p.x.toFixed(1)}, ${c.p.z.toFixed(1)})`);
+        }
+        for (const s of this.lootPts ?? []) {
+          if (Math.abs(s.p.y - o.p.y) > 1.2) continue;
+          const r = BIG[s.id] ?? 0.25, [u, v] = frame(s.p.x, s.p.z);
+          if (u > u0 - r && u < u1 + r && v > v0 - r && v < v1 + r) issues.push(`loot '${s.id}'`);
+        }
+        if (issues.length) { console.warn(`[layout] ${this.name}: ${issues.join(', ')} in front of ${o.id || (o.door ? 'a door' : 'an archway')} at (${o.p.x.toFixed(1)}, ${o.p.z.toFixed(1)})`); issues.length = 0; }
+      }
+    }
+  }
   finish(parent) {
+    this.checkLayout();
     const group = new THREE.Group();
     group.name = this.name;
     for (const [mat, geos] of this.mats) {

@@ -131,6 +131,20 @@ export class DoorSystem {
       if (dx * dx + dz * dz < radius * radius) d.toggle(pos);
     }
   }
+  // the player walks into an unlocked, closed door: push it open (returns the door, for the sound)
+  bumpOpen(pos, dir, radius = 1.0) {
+    const dl = Math.hypot(dir.x, dir.z);
+    if (dl < 0.5) return null;
+    for (const d of this.doors) {
+      if (d.open || d.broken || d.locked) continue;
+      if (Math.abs(d.center.y - pos.y - 1) > 1.5) continue;
+      const dx = d.center.x - pos.x, dz = d.center.z - pos.z, dd = Math.hypot(dx, dz);
+      if (dd > radius || (dx * dir.x + dz * dir.z) / (dd * dl + 1e-6) < 0.55) continue;
+      d.toggle(pos);
+      return d;
+    }
+    return null;
+  }
   nearest(pos, maxD = 2.2) {
     let best = null, bd = maxD;
     for (const d of this.doors) { const dd = d.center.distanceTo(pos); if (dd < bd) { bd = dd; best = d; } }

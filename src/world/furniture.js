@@ -12,7 +12,11 @@ const BOOKC = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xe67e22, 0x16a
 const PRODUCT = [0xe74c3c, 0xf39c12, 0xf1c40f, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe84393, 0x00cec9, 0xfdcb6e, 0xffffff, 0xd63031, 0x6c5ce7];
 
 // place a piece at (x, z); with no explicit y it stands on whatever floor slab is under it
-function W(b, x, z, ry, y, fn) { b.push(x, y ?? b.groundAt?.(x, z) ?? 0, z, ry || 0); fn(); b.pop(); }
+function W(b, x, z, ry, y, fn) {
+  b.push(x, y ?? b.groundAt?.(x, z) ?? 0, z, ry || 0);
+  b._furn = (b._furn || 0) + 1; // colliders made here are furniture (checked against doorways)
+  try { fn(); } finally { b._furn--; b.pop(); }
+}
 
 // ---------------- home ----------------
 export function bed(b, x, z, ry = 0, o = {}) {
@@ -153,20 +157,94 @@ export function kitchen(b, x, z, ry = 0, o = {}) {
       }
     }
     if (!o.noUpper) b.col(0, 1.62, -0.12, L / 2, 0.3, 0.17);
-    // sink
-    b.tbox(0xb8c0c8, -L * 0.2, 0.8, 0.02, 0.6, 0.04, 0.42, { metal: 0.9, rough: 0.25, r: 0.01 });
-    b.tbox(0x6a7480, -L * 0.2, 0.79, 0.04, 0.5, 0.05, 0.32, { metal: 0.9, rough: 0.3, r: 0.01 });
-    b.tcyl(CHROME, -L * 0.2, 0.92, -0.2, 0.015, 0.015, 0.24, { metal: 1, rough: 0.15 });
-    b.tcyl(CHROME, -L * 0.2, 1.03, -0.12, 0.012, 0.012, 0.18, { metal: 1, rough: 0.15, rx: Math.PI / 2 });
-    // stove
-    const sx = L * 0.25;
-    b.tbox(0x2b2b30, sx, 0.84, 0.0, 0.58, 0.02, 0.5, { r: 0.008, rough: 0.3 });
-    for (const [dx, dz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) b.ttorus(0x55555a, sx + dx, 0.86, dz, 0.07, 0.008, { rx: Math.PI / 2 });
-    for (let i = 0; i < 4; i++) b.tcyl(0xeeeeee, sx - 0.18 + i * 0.12, 0.7, 0.3, 0.02, 0.02, 0.03, { rx: Math.PI / 2 });
-    b.tbox(0x222226, sx, 0.4, 0.29, 0.52, 0.4, 0.02, { r: 0.01, rough: 0.1 });
+    // sink (o.sink: x offset along the run, or false)
+    const kx = o.sink === false ? null : (o.sink ?? -L * 0.2);
+    if (kx !== null) {
+      b.tbox(0xb8c0c8, kx, 0.8, 0.02, 0.6, 0.04, 0.42, { metal: 0.9, rough: 0.25, r: 0.01 });
+      b.tbox(0x6a7480, kx, 0.79, 0.04, 0.5, 0.05, 0.32, { metal: 0.9, rough: 0.3, r: 0.01 });
+      b.tcyl(CHROME, kx, 0.92, -0.2, 0.015, 0.015, 0.24, { metal: 1, rough: 0.15 });
+      b.tcyl(CHROME, kx, 1.03, -0.12, 0.012, 0.012, 0.18, { metal: 1, rough: 0.15, rx: Math.PI / 2 });
+      if (o.dish !== false) for (let i = 0; i < 4; i++) b.tbox(pick([0xffffff, 0xf6e3b4, 0x9fd8ef]), kx + 0.42, 0.95, -0.12 + i * 0.05, 0.02, 0.2, 0.2, { r: 0.008, rx: 0.15 });
+    }
+    // stove (o.stove: x offset, or false) with an oven door and a hood when there are upper cabinets
+    const sx = o.stove === false ? null : (o.stove ?? L * 0.25);
+    if (sx !== null) {
+      b.tbox(0x2b2b30, sx, 0.84, 0.0, 0.58, 0.02, 0.5, { r: 0.008, rough: 0.3 });
+      for (const [dx, dz] of [[-0.14, -0.12], [0.14, -0.12], [-0.14, 0.12], [0.14, 0.12]]) b.ttorus(0x55555a, sx + dx, 0.86, dz, 0.07, 0.008, { rx: Math.PI / 2 });
+      for (let i = 0; i < 4; i++) b.tcyl(0xeeeeee, sx - 0.18 + i * 0.12, 0.7, 0.3, 0.02, 0.02, 0.03, { rx: Math.PI / 2 });
+      b.tbox(0x222226, sx, 0.4, 0.29, 0.52, 0.4, 0.02, { r: 0.01, rough: 0.1 });
+      b.tbox(CHROME, sx, 0.62, 0.305, 0.4, 0.02, 0.02, { metal: 1, rough: 0.2, r: 0.006 });
+      b.tcyl(0x3a3a40, sx + 0.12, 0.9, 0.1, 0.11, 0.1, 0.1, { seg: 16, metal: 0.5, rough: 0.4 });
+      if (!o.noUpper) b.tbox(0xb8c0c8, sx, 1.36, -0.08, 0.64, 0.12, 0.42, { r: 0.02, metal: 0.8, rough: 0.3 });
+    }
     // toaster / jars
-    b.tbox(0xd63031, -L * 0.42, 0.92, -0.12, 0.22, 0.17, 0.14, { r: 0.04, rough: 0.3 });
-    for (let i = 0; i < 3; i++) b.tcyl(pick([0xf6e58d, 0xffbe76, 0xbadc58]), L * 0.42 - i * 0.1, 0.92, -0.18, 0.04, 0.04, 0.17 - i * 0.03, { rough: 0.3 });
+    if (o.deco !== false) {
+      b.tbox(0xd63031, -L / 2 + 0.2, 0.92, -0.12, 0.22, 0.17, 0.14, { r: 0.04, rough: 0.3 });
+      for (let i = 0; i < 3; i++) b.tcyl(pick([0xf6e58d, 0xffbe76, 0xbadc58]), L / 2 - 0.12 - i * 0.1, 0.92, -0.18, 0.04, 0.04, 0.17 - i * 0.03, { rough: 0.3 });
+    }
+  });
+}
+// hall coat stand with a couple of coats and a hat
+export function coatRack(b, x, z, ry = 0, o = {}) {
+  W(b, x, z, ry, o.y, () => {
+    b.tcyl(DWOOD, 0, 0.03, 0, 0.17, 0.2, 0.06, { seg: 16 });
+    b.tcyl(DWOOD, 0, 0.92, 0, 0.022, 0.028, 1.8, { seg: 10 });
+    b.tsph(DWOOD, 0, 1.84, 0, 0.045);
+    b.col(0, 0.9, 0, 0.16, 0.9, 0.16);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4; b.tcyl(DWOOD, Math.cos(a) * 0.07, 1.68, Math.sin(a) * 0.07, 0.01, 0.01, 0.16, { seg: 6, rz: -Math.cos(a) * 0.9, rx: Math.sin(a) * 0.9 }); }
+    const coats = o.coats ?? [0x8a5a3a, 0x2e5fa0];
+    coats.forEach((c, i) => {
+      const a = i * 2.2 + 0.4;
+      b.push(Math.cos(a) * 0.15, 1.18, Math.sin(a) * 0.15, -a + Math.PI / 2);
+      b.tbox(c, 0, 0, 0, 0.38, 0.86, 0.12, { r: 0.05 });
+      b.tbox(new THREE.Color(c).multiplyScalar(0.8).getHex(), 0, 0.38, 0.02, 0.2, 0.12, 0.14, { r: 0.04 });
+      b.pop();
+    });
+    b.tcyl(o.hat ?? 0x3a3a3a, 0.06, 1.8, 0, 0.09, 0.09, 0.1, { seg: 14 });
+    b.tcyl(o.hat ?? 0x3a3a3a, 0.06, 1.75, 0, 0.16, 0.16, 0.015, { seg: 18 });
+  });
+}
+// display pedestal (busts, vases); the top is at o.h (default 0.9)
+export function pedestal(b, x, z, ry = 0, o = {}) {
+  W(b, x, z, ry, o.y, () => {
+    const h = o.h ?? 0.9, c = o.color ?? 0xece6da;
+    b.tbox(c, 0, 0.05, 0, 0.5, 0.1, 0.5, { r: 0.02 });
+    b.tbox(c, 0, h / 2, 0, 0.34, h - 0.12, 0.34, { r: 0.03, collide: true });
+    b.tbox(c, 0, h - 0.04, 0, 0.48, 0.08, 0.48, { r: 0.02, collide: true });
+  });
+}
+// curtains + rod framing a window; (x, z) is the window centre on the wall face, the piece faces +z (into the room)
+export function curtains(b, x, z, ry = 0, o = {}) {
+  W(b, x, z, ry, o.y, () => {
+    const w = o.w ?? 1.3, top = o.top ?? 2.25, h = o.h ?? 1.6, c = o.color ?? 0xc0504a;
+    b.tcyl(0xc8a040, 0, top, 0.07, 0.015, 0.015, w + 0.7, { rz: Math.PI / 2, seg: 8, metal: 0.8, rough: 0.3 });
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) b.tbox(new THREE.Color(c).multiplyScalar(k === 1 ? 0.88 : 1).getHex(), s * (w / 2 + 0.06 + k * 0.09), top - h / 2 - 0.02, 0.07 + (k % 2) * 0.02, 0.1, h, 0.05, { r: 0.025, noShadow: true });
+      b.tbox(o.tie ?? 0xe8c36a, s * (w / 2 + 0.15), top - h * 0.55, 0.1, 0.3, 0.04, 0.03, { r: 0.01, noShadow: true });
+    }
+  });
+}
+// towel rail with a towel, on a wall
+export function towelRail(b, x, y, z, ry = 0, o = {}) {
+  W(b, x, z, ry, y, () => {
+    b.tcyl(CHROME, 0, 0, 0.06, 0.012, 0.012, 0.6, { rz: Math.PI / 2, seg: 8, metal: 1, rough: 0.15 });
+    for (const s of [-1, 1]) b.tcyl(CHROME, s * 0.3, 0, 0.03, 0.01, 0.01, 0.06, { rx: Math.PI / 2, seg: 6, metal: 1 });
+    b.tbox(o.color ?? 0x7ac8d8, 0, -0.2, 0.06, 0.42, 0.42, 0.04, { r: 0.015 });
+  });
+}
+// squashy bean bag
+export function beanBag(b, x, z, o = {}) {
+  W(b, x, z, 0, o.y, () => {
+    b.tsph(o.color ?? 0xe84393, 0, 0.24, 0, 0.42, { sy: 0.62, rough: 0.7 });
+    b.tsph(o.color ?? 0xe84393, -0.05, 0.42, -0.12, 0.3, { sy: 0.7, rough: 0.7 });
+    b.col(0, 0.22, 0, 0.36, 0.22, 0.36);
+  });
+}
+// small kitchen / bathroom bin
+export function bin(b, x, z, o = {}) {
+  W(b, x, z, 0, o.y, () => {
+    b.tcyl(o.color ?? 0xd8dde4, 0, 0.22, 0, 0.15, 0.13, 0.44, { seg: 16, metal: 0.6, rough: 0.3, collide: true });
+    b.tcyl(0x9aa0a8, 0, 0.45, 0, 0.155, 0.155, 0.03, { seg: 16, metal: 0.7, rough: 0.3 });
   });
 }
 export function bathtub(b, x, z, ry = 0, o = {}) {
